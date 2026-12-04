@@ -1,0 +1,2076 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VisQuill GeoAnalytics Studio | ArcGIS + D3.js</title>
+
+<!-- ArcGIS Maps SDK theme (swapped light/dark at runtime — Task 7) -->
+<link id="arcgisThemeLink" rel="stylesheet" href="https://js.arcgis.com/5.2/@arcgis/core/assets/esri/themes/light/main.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<!-- D3.js v7 -->
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+
+<style>
+/* =====================================================================
+   DESIGN TOKENS — light & dark from the same system (text ≥ 4.5:1)
+   ===================================================================== */
+:root{
+  color-scheme: light;
+  --bg-canvas:#f1f5f9; --bg-surface:#ffffff; --bg-elevated:#f8fafc; --bg-sunken:#eef2f7;
+  --bg-glass:rgba(255,255,255,.92);
+  --border-subtle:#e2e8f0; --border-strong:#cbd5e1;
+  --text-primary:#0f172a; --text-secondary:#334155; --text-muted:#475569;
+  --accent:#0284c7; --accent-soft:rgba(2,132,199,.10); --accent-ink:#ffffff;
+  --grid-stroke:#e2e8f0; --axis-stroke:#64748b; --selection-stroke:#0f172a; --other:#94a3b8;
+  --shadow-sm:0 1px 2px rgba(15,23,42,.06);
+  --shadow-md:0 1px 2px rgba(15,23,42,.05),0 12px 32px -16px rgba(15,23,42,.18);
+  --lens:#0284c7; --lens-fill:rgba(2,132,199,.05);
+  --label-size:14px; --control-min-h:36px; --radius-lg:16px; --radius-md:10px;
+  --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+body.dark-theme{
+  color-scheme: dark;
+  --bg-canvas:#090d16; --bg-surface:#111827; --bg-elevated:#1e293b; --bg-sunken:#172133;
+  --bg-glass:rgba(17,24,39,.92);
+  --border-subtle:#1f2937; --border-strong:#374151;
+  --text-primary:#f8fafc; --text-secondary:#e2e8f0; --text-muted:#94a3b8;
+  --accent:#38bdf8; --accent-soft:rgba(56,189,248,.14); --accent-ink:#090d16;
+  --grid-stroke:#1f2937; --axis-stroke:#64748b; --selection-stroke:#ffffff; --other:#64748b;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.4);
+  --shadow-md:0 1px 2px rgba(0,0,0,.4),0 16px 36px -18px rgba(0,0,0,.7);
+  --lens:#38bdf8; --lens-fill:rgba(56,189,248,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{min-width:320px;font-family:var(--font);color:var(--text-primary);background:var(--bg-canvas);line-height:1.45;font-size:14px;
+  -webkit-font-smoothing:antialiased;transition:background-color 180ms ease,color 180ms ease}
+body.reduced-motion *{transition:none!important;animation:none!important}
+button,select,input{font:inherit;color:inherit}
+.tnum{font-variant-numeric:tabular-nums}
+kbd{font-family:var(--mono);font-size:10.5px;padding:1px 5px;border-radius:4px;border:1px solid var(--border-strong);background:var(--bg-surface);color:var(--text-secondary)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hidden{display:none!important}
+
+/* ================= TELEMETRY BAR (Task 7) ================= */
+.telemetry-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:0 0 12px;margin-bottom:12px;
+  border-bottom:1px dashed var(--border-subtle);font-family:var(--mono);font-size:11px;color:var(--text-muted)}
+.telemetry-bar .t{padding:2px 7px;border-radius:6px;background:var(--bg-surface);border:1px solid var(--border-subtle)}
+.telemetry-bar b{color:var(--text-primary);font-weight:600}
+.guardrail-pill{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:600;font-family:var(--font)}
+.guardrail-pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+
+/* ================= HEADER + DRAWERS ================= */
+.studio-header{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--bg-surface) 88%,transparent);backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--border-subtle)}
+.header-top-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:9px 24px}
+.brand{display:flex;align-items:center;gap:13px;min-width:0}
+.brand-mark{width:32px;height:32px;flex:none}
+.brand-eyebrow{margin:0 0 2px;font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+h1{margin:0;font-size:clamp(16px,1.9vw,20px);font-weight:800;letter-spacing:-.02em}
+.brand-eyebrow{font-size:9.5px!important;margin:0!important}
+.brand-subtitle{margin:2px 0 0;font-size:12.5px;color:var(--text-muted)}
+.header-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.drawer-toggle-btn,.btn{display:inline-flex;align-items:center;gap:7px;min-height:var(--control-min-h);padding:0 13px;border:1px solid var(--border-strong);
+  border-radius:var(--radius-md);background:var(--bg-surface);font-size:12.5px;font-weight:650;cursor:pointer;box-shadow:var(--shadow-sm);white-space:nowrap}
+.drawer-toggle-btn:hover,.btn:hover{border-color:var(--accent);color:var(--accent)}
+.drawer-toggle-btn.locked,.btn[aria-pressed="true"]{border-color:transparent;background:var(--accent);color:var(--accent-ink)}
+.drawer-toggle-btn:disabled{opacity:.5;cursor:not-allowed}
+.drawer-chevron{display:inline-block;transition:transform 200ms ease;font-size:9px}
+.drawer-toggle-btn[aria-expanded="true"] .drawer-chevron{transform:rotate(180deg)}
+.btn.sm{min-height:30px;padding:0 10px;font-size:12px}
+
+.seg{display:inline-flex;padding:3px;gap:2px;border-radius:11px;background:var(--bg-sunken);border:1px solid var(--border-subtle)}
+.seg button{border:0;background:transparent;border-radius:8px;padding:0 11px;min-height:calc(var(--control-min-h) - 8px);font-size:12.5px;font-weight:650;color:var(--text-muted);cursor:pointer;white-space:nowrap}
+.seg button:hover{color:var(--text-primary)}
+.seg button[aria-pressed="true"]{background:var(--bg-surface);color:var(--text-primary);box-shadow:0 1px 2px rgba(0,0,0,.12),0 0 0 1px var(--border-subtle)}
+.seg button:disabled{opacity:.4;cursor:not-allowed}
+
+.controls-drawer{overflow:hidden;max-height:0;opacity:0;padding:0 24px;border-top:1px solid transparent;background:var(--bg-elevated);
+  transition:max-height 260ms ease,opacity 200ms ease,padding 220ms ease,border-color 200ms ease}
+.controls-drawer.open{max-height:560px;opacity:1;padding:14px 24px 16px;border-top-color:var(--border-subtle)}
+.controls-ribbon{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+.control-field{display:flex;flex-direction:column;gap:5px;min-width:160px;flex:1 1 160px}
+.control-field label,.control-field .lab{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted)}
+select{min-height:var(--control-min-h);padding:0 32px 0 11px;border:1px solid var(--border-strong);border-radius:var(--radius-md);background-color:var(--bg-surface);
+  font-size:13px;font-weight:600;cursor:pointer;box-shadow:var(--shadow-sm);appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,var(--text-muted) 50%),linear-gradient(135deg,var(--text-muted) 50%,transparent 50%);
+  background-position:calc(100% - 16px) 52%,calc(100% - 11px) 52%;background-size:5px 5px;background-repeat:no-repeat}
+select:hover{border-color:var(--accent)}
+select:disabled{opacity:.5;cursor:not-allowed}
+.drawer-note{flex-basis:100%;margin:4px 0 0;font-size:12px;color:var(--text-muted)}
+
+/* ================= KPI RIBBON ================= */
+.kpi-drawer{overflow:hidden;max-height:0;opacity:0;padding:0 24px;transition:max-height 260ms ease,opacity 200ms ease,padding 220ms ease}
+.kpi-drawer.open{max-height:460px;opacity:1;padding:16px 24px 0}
+body.tier-compact .kpi-drawer.open{padding:12px 12px 0}
+.kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+body.tier-medium .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.tier-compact .kpi-strip{grid-template-columns:1fr 1fr;gap:10px}
+.kpi-card{position:relative;padding:13px 16px;background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);box-shadow:var(--shadow-md);overflow:hidden}
+.kpi-card::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--accent);opacity:.7}
+.kpi-label{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted)}
+.kpi-val{margin-top:3px;font-size:24px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi-sub{margin-top:2px;font-size:12px;color:var(--text-muted)}
+
+/* ================= WORKSPACE ================= */
+.workspace{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:16px;padding:16px 24px 18px}
+body.tier-medium .workspace{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+body.tier-compact .workspace{grid-template-columns:1fr;padding:12px}
+.panel{display:flex;flex-direction:column;min-width:0;background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);box-shadow:var(--shadow-md);overflow:hidden}
+.panel-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:15px 18px 10px;flex-wrap:wrap}
+.panel-header .eyebrow{font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.panel-header h2{margin:2px 0 0;font-size:16px;font-weight:750;letter-spacing:-.01em}
+.panel-header p{margin:3px 0 0;font-size:12.5px;color:var(--text-muted)}
+.btn-group-mini{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+
+/* ================= LENS TOOLBAR ================= */
+.lens-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0 18px 10px;padding:9px 12px;border-radius:12px;background:var(--bg-elevated);border:1px solid var(--border-subtle);font-size:12.5px;color:var(--text-secondary)}
+.lens-toolbar .lbl{font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted)}
+.lens-params{display:inline-flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.lens-slider{display:inline-flex;align-items:center;gap:7px;min-height:var(--control-min-h)}
+.lens-slider input[type=range]{width:84px;accent-color:var(--accent);cursor:pointer}
+.lens-num{display:inline-block;min-width:40px;font-family:var(--mono);font-size:12px;font-weight:600;color:var(--text-primary)}
+.lens-profile{display:inline-flex;align-items:center;gap:8px}
+.lens-profile .pf{font-family:var(--mono);font-size:10.5px;color:var(--text-muted);line-height:1.35}
+.lens-caption{flex-basis:100%;margin:0;font-size:11.5px;color:var(--text-muted)}
+.lens-tune{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding-top:9px;border-top:1px dashed var(--border-subtle)}
+.lens-tune.hidden{display:none!important}
+#btnLensTune[aria-expanded="true"]{border-color:var(--accent);color:var(--accent)}
+#btnLensTune[aria-expanded="true"] .drawer-chevron{transform:rotate(180deg)}
+.tb-select{min-height:30px;font-size:12.5px;padding:0 28px 0 10px;min-width:170px}
+.tb-sep{width:1px;height:22px;background:var(--border-strong);margin:0 2px}
+#feCanvas{box-shadow:0 14px 34px -12px rgba(15,23,42,.55),0 0 0 1px rgba(255,255,255,.6)}
+
+/* ================= MAP STAGE + LENSES ================= */
+.map-stage{position:relative;height:clamp(520px,72vh,720px);margin:0 18px;border-radius:12px;overflow:hidden;border:1px solid var(--border-subtle)}
+body.tier-compact .map-stage{height:380px;margin:0 12px}
+#viewDiv{position:absolute;inset:0}
+/* VisQuill loupe: a second, synchronised MapView clipped to a circle = real optical zoom */
+#vqPortal{position:absolute;z-index:6;left:0;top:0;width:190px;height:190px;border-radius:50%;overflow:hidden;clip-path:circle(50%);
+  pointer-events:none;visibility:hidden;background:var(--bg-sunken)}
+#vqPortal.on{visibility:visible}
+#lensViewDiv{position:absolute;inset:0}
+#lensViewDiv .esri-ui,#lensViewDiv .esri-attribution{display:none!important}
+#vqPortal::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),inset 0 0 28px rgba(0,0,0,.35);pointer-events:none}
+#lensOverlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:10;overflow:visible}
+.map-chip{position:absolute;z-index:12;font-family:var(--mono);font-size:11px;padding:5px 9px;border-radius:8px;background:var(--bg-glass);backdrop-filter:blur(8px);border:1px solid var(--border-subtle);color:var(--text-secondary);pointer-events:none}
+#zoomChip{top:10px;right:10px}
+#zoomChip b{color:var(--text-primary)}
+#mapLegend{position:absolute;bottom:26px;left:12px;z-index:12;max-width:236px;background:var(--bg-glass);backdrop-filter:blur(10px);border:1px solid var(--border-subtle);
+  border-radius:12px;padding:10px 12px;box-shadow:var(--shadow-md);pointer-events:none;font-size:12px}
+#mapLegend h4{margin:0 0 6px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted)}
+#mapLegend .blk+.blk{margin-top:9px;padding-top:9px;border-top:1px solid var(--border-subtle)}
+#mapLegend .sw-list{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px}
+#mapLegend .sw{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-secondary)}
+#mapLegend .sw i{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 1px var(--border-strong)}
+#mapLegend svg text{fill:var(--text-secondary);font-size:11px;font-family:var(--font)}
+body.tier-compact #mapLegend{max-width:176px;bottom:22px}
+
+/* Fisheye HUD */
+#lensHud{position:absolute;z-index:11;pointer-events:none;width:218px;padding:10px 12px;border-radius:12px;display:none;
+  background:var(--bg-glass);backdrop-filter:blur(10px);border:1px solid color-mix(in srgb,var(--lens) 45%,transparent);box-shadow:0 14px 32px -14px rgba(0,0,0,.45);font-size:12px}
+#lensHud .h-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:7px}
+#lensHud .h-title{font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--lens)}
+#lensHud .h-mag{font-family:var(--mono);font-size:10.5px;color:var(--text-muted)}
+#lensHud .h-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:7px}
+#lensHud .h-stats div{background:var(--bg-sunken);border-radius:8px;padding:5px 6px}
+#lensHud .h-stats b{display:block;font-size:13.5px;font-variant-numeric:tabular-nums}
+#lensHud .h-stats span{font-size:9.5px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em}
+#lensHud .h-row{display:grid;grid-template-columns:10px 1fr 60px 44px;align-items:center;gap:6px;margin-top:3px}
+#lensHud .h-row i{width:8px;height:8px;border-radius:50%}
+#lensHud .h-row span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lensHud .h-row .bar{height:5px;border-radius:3px;background:var(--lens);opacity:.75}
+#lensHud .h-row em{font-style:normal;text-align:right;font-family:var(--mono);font-size:10.5px;color:var(--text-secondary)}
+#lensHud .h-empty{color:var(--text-muted)}
+
+/* SVG lens pieces */
+.lens-shade{fill:var(--lens-fill)}
+.lens-frame{fill:none;stroke:var(--lens);stroke-width:1.6}
+.lens-corner{fill:none;stroke:var(--lens);stroke-width:3.2;stroke-linecap:round}
+.lens-grid line{stroke:var(--lens);stroke-opacity:.28;stroke-width:1}
+.lens-cross{stroke:var(--lens);stroke-width:1.3}
+.lens-tab rect{fill:var(--lens)}
+.lens-tab text{fill:var(--accent-ink);font-family:var(--mono);font-size:11px;font-weight:600}
+.leader-halo{stroke:#ffffff;stroke-opacity:.85;stroke-width:3.4;fill:none}
+.leader-line{stroke:#0f172a;stroke-width:1.3;stroke-dasharray:3 2.5;fill:none}
+.true-anchor{fill:#ffffff;stroke:#0f172a;stroke-width:1.5}
+.lbl-bg{fill:var(--bg-surface);fill-opacity:.95;stroke:var(--border-strong)}
+.lbl-name{fill:var(--text-primary);font-weight:700;font-family:var(--font)}
+.lbl-val{fill:var(--text-secondary);font-family:var(--mono)}
+/* VisQuill radial lens */
+#feCanvas{position:absolute;z-index:5;pointer-events:none;display:none;border-radius:2px}
+.vq-fade{fill:rgba(241,245,249,.42)}
+body.dark-theme .vq-fade{fill:rgba(9,13,22,.5)}
+.vq-ring-bg{fill:var(--bg-glass);stroke:var(--border-strong);stroke-width:1}
+.vq-guide{fill:none;stroke:var(--grid-stroke);stroke-width:1;stroke-dasharray:2 3}
+.vq-aperture{fill:none;stroke:var(--text-primary);stroke-width:2.5}
+.vq-aperture-halo{fill:none;stroke:var(--bg-surface);stroke-width:6;stroke-opacity:.9}
+.vq-tick{stroke:var(--text-muted);stroke-width:1}
+.vq-tick.major{stroke:var(--text-primary);stroke-width:1.6}
+.vq-band-title{fill:#fff;font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;pointer-events:none}
+.vq-bar{cursor:pointer;pointer-events:all}
+.vq-lab-name{font-size:11px;font-weight:700;fill:var(--text-primary);paint-order:stroke;stroke:var(--bg-surface);stroke-width:3.5px;stroke-linejoin:round;pointer-events:none}
+.vq-lab-val{font-family:var(--mono);font-size:10px;font-weight:600;fill:var(--text-secondary);paint-order:stroke;stroke:var(--bg-surface);stroke-width:3.5px;stroke-linejoin:round;pointer-events:none}
+.vq-ref{fill:none;stroke:var(--text-primary);stroke-width:1.3;stroke-dasharray:3 2}
+.vq-ref-tag{font-family:var(--mono);font-size:9.5px;fill:var(--text-primary);paint-order:stroke;stroke:var(--bg-surface);stroke-width:3px}
+.vq-empty{font-size:10.5px;font-style:italic;fill:var(--text-muted)}
+.vq-badge circle{fill:var(--text-primary)}
+.vq-badge text{fill:var(--bg-surface);font-family:var(--mono);font-size:10.5px;font-weight:700;pointer-events:none}
+.vq-handle .k{fill:#fff;stroke:var(--text-primary);stroke-width:2.5}
+.vq-handle .k2{fill:var(--text-primary)}
+.vq-handle:hover .k{stroke:var(--lens)}
+.vq-pill rect{fill:var(--text-primary)}
+.vq-pill text{font-size:11.5px;fill:var(--bg-surface);font-weight:650}
+.vq-pill .m{font-family:var(--mono);font-weight:600}
+.fe-mark{stroke:#fff;stroke-width:1.6}
+/* Excentric labels */
+.ex-circle{fill:var(--lens-fill);stroke:var(--lens);stroke-width:1.8;stroke-dasharray:5 4}
+.ex-line-halo{stroke:#fff;stroke-opacity:.85;stroke-width:3.2;fill:none}
+.ex-line{stroke:#0f172a;stroke-width:1.2;fill:none}
+.ex-dot{stroke:#fff;stroke-width:1.6}
+.ex-count rect{fill:var(--lens)}
+.ex-count text{fill:var(--accent-ink);font-family:var(--mono);font-size:11px;font-weight:700}
+
+.inspector-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:12px 18px 16px;padding:9px 13px;border-radius:var(--radius-md);
+  background:var(--bg-elevated);border:1px solid var(--border-subtle);font-size:13px;color:var(--text-secondary);min-height:42px}
+.inspector-bar strong{color:var(--text-primary)}
+.inspector-bar .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:-1px}
+.inspector-bar .tag{font-family:var(--mono);font-size:11px;color:var(--text-muted)}
+
+/* ================= CHARTS ================= */
+.chart-tabs{display:flex;gap:2px;padding:0 18px;border-bottom:1px solid var(--border-subtle);overflow-x:auto;scrollbar-width:thin}
+.chart-tabs button{border:0;background:none;padding:10px 11px;min-height:var(--control-min-h);font-size:12.5px;font-weight:650;color:var(--text-muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.chart-tabs button:hover{color:var(--text-primary)}
+.chart-tabs button[aria-selected="true"]{color:var(--text-primary);border-bottom-color:var(--accent)}
+.chart-tabs button[hidden]{display:none}
+.chart-tools{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;padding:12px 18px 2px}
+.chart-tools .lab{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted)}
+.chart-stage{position:relative;padding:6px 12px 4px;min-height:320px}
+.chart-stage svg{display:block;overflow:visible}
+.chart-note{margin:2px 18px 0;font-size:12px;color:var(--text-muted)}
+.axis text{fill:var(--text-secondary);font-size:var(--label-size);font-family:var(--font)}
+.axis.small text{font-size:calc(var(--label-size) - 2px)}
+.axis path,.axis line{stroke:var(--axis-stroke)}
+.axis.nodomain path{display:none}
+.grid line{stroke:var(--grid-stroke)}
+.grid path{display:none}
+.axis-label{fill:var(--text-muted);font-size:12px;font-weight:650}
+.median-line{stroke:var(--text-muted);stroke-width:1.3;stroke-dasharray:5 4}
+.median-tag{font-size:11px;font-family:var(--mono);fill:var(--text-muted)}
+.quadrant-tag{font-size:11.5px;font-weight:650;fill:var(--text-muted);opacity:.75}
+.mark{cursor:pointer;transition:opacity 180ms ease}
+.mark.dimmed{opacity:.24}
+.mark.selected{stroke:var(--selection-stroke)!important;stroke-width:2.6px!important;opacity:1!important}
+.mark.hovered{stroke:var(--accent);stroke-width:2px}
+.ring{stroke:var(--bg-surface);stroke-width:2px}
+.lollipop-stem{stroke:var(--axis-stroke);stroke-width:2;transition:opacity 180ms}
+.lollipop-stem.dimmed{opacity:.3}
+.row-guide{stroke:var(--grid-stroke);stroke-dasharray:1 3}
+.row-name{fill:var(--text-primary);font-size:var(--label-size)}
+.row-rank,.row-value{fill:var(--text-muted);font-size:12px;font-family:var(--mono)}
+.row-name.selected,.row-value.selected{font-weight:800;fill:var(--text-primary)}
+.chart-label{fill:var(--text-primary);font-size:calc(var(--label-size) - 1px);font-weight:650;pointer-events:none;paint-order:stroke;stroke:var(--bg-surface);stroke-width:4px;stroke-linejoin:round}
+.val-label{fill:var(--text-secondary);font-size:12px;font-family:var(--mono);pointer-events:none}
+.force-link{stroke:var(--axis-stroke);stroke-opacity:.45;transition:stroke-opacity 180ms}
+.force-link.highlighted{stroke:var(--accent);stroke-opacity:1;stroke-width:2.5px}
+.force-link.faded{stroke-opacity:.12}
+.tile-name{font-weight:750;font-size:12.5px;pointer-events:none}
+.tile-val{font-family:var(--mono);font-size:11px;pointer-events:none;opacity:.92}
+.region-head{fill:var(--text-secondary);font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.pie-wrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap;justify-content:center}
+.pie-legend{list-style:none;margin:0;padding:0;min-width:210px;flex:1;max-width:300px}
+.pie-legend li{display:grid;grid-template-columns:12px 1fr auto auto;gap:8px;align-items:center;padding:5px 8px;border-radius:8px;cursor:pointer;font-size:13px;min-height:var(--control-min-h)}
+.pie-legend li:hover{background:var(--bg-elevated)}
+.pie-legend li.selected{background:var(--accent-soft);font-weight:750}
+.pie-legend li.dimmed{opacity:.45}
+.pie-legend li.static{cursor:default}
+.pie-legend i{width:10px;height:10px;border-radius:3px}
+.pie-legend .v{font-family:var(--mono);font-size:12px;color:var(--text-secondary)}
+.pie-legend .p{font-family:var(--mono);font-size:12px;color:var(--text-muted);min-width:46px;text-align:right}
+.center-big{fill:var(--text-primary);font-size:24px;font-weight:800}
+.center-small{fill:var(--text-muted);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+
+/* tooltip */
+.vis-tooltip{position:fixed;z-index:9999;pointer-events:none;min-width:200px;padding:10px 12px;border-radius:11px;background:var(--bg-glass);backdrop-filter:blur(10px);
+  border:1px solid var(--border-strong);box-shadow:0 14px 34px -12px rgba(0,0,0,.4);font-size:12.5px;opacity:0;transform:translateY(4px);transition:opacity 120ms,transform 120ms}
+.vis-tooltip.visible{opacity:1;transform:none}
+.vis-tooltip .t-head{display:flex;align-items:center;gap:8px;font-weight:800;margin-bottom:6px}
+.vis-tooltip .t-head i{width:10px;height:10px;border-radius:50%}
+.vis-tooltip .t-head small{margin-left:auto;font-weight:600;color:var(--text-muted)}
+.vis-tooltip .t-row{display:flex;justify-content:space-between;gap:16px;color:var(--text-secondary)}
+.vis-tooltip .t-row b{color:var(--text-primary);font-variant-numeric:tabular-nums}
+
+/* ================= METHODOLOGY ================= */
+.method{margin:0 24px 18px}
+body.tier-compact .method{margin:0 12px 14px}
+.method .tabs{display:flex;gap:2px;padding:0 18px;border-bottom:1px solid var(--border-subtle);overflow-x:auto}
+.method .tabs button{border:0;background:none;padding:10px 12px;min-height:var(--control-min-h);font-size:12.5px;font-weight:650;color:var(--text-muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.method .tabs button[aria-selected="true"]{color:var(--text-primary);border-bottom-color:var(--accent)}
+.method-body{padding:8px 18px 20px;font-size:13.5px;color:var(--text-secondary)}
+.method-body h3{color:var(--text-primary);font-size:14px;margin:16px 0 6px}
+.method-body p{margin:6px 0;max-width:115ch}
+.table-scroll{overflow-x:auto}
+.method-body table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.method-body th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);padding:8px 10px;border-bottom:1px solid var(--border-strong)}
+.method-body td{padding:9px 10px;border-bottom:1px solid var(--border-subtle);vertical-align:top}
+.method-body td:first-child{font-weight:750;color:var(--text-primary);white-space:nowrap}
+.qa{border-left:3px solid var(--accent);padding:2px 0 2px 14px;margin:14px 0}
+.qa h4{margin:0 0 4px;color:var(--text-primary);font-size:13.5px}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:8px}
+.keys div{display:flex;gap:8px;align-items:center}
+
+.studio-footer{padding:2px 24px 24px;font-size:12px;color:var(--text-muted);text-align:center}
+</style>
+</head>
+
+<body>
+<!-- ============ HEADER: title only; configuration lives in drawers ============ -->
+<header class="studio-header">
+  <div class="header-top-row">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 38 38" aria-hidden="true">
+        <defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0284c7"/><stop offset="1" stop-color="#0d9488"/></linearGradient></defs>
+        <rect width="38" height="38" rx="10" fill="url(#bm)"/>
+        <circle cx="19" cy="19" r="9.5" fill="none" stroke="#fff" stroke-width="1.6"/>
+        <circle cx="19" cy="19" r="13.5" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-dasharray="2 3"/>
+        <circle cx="19" cy="19" r="3" fill="#fff"/>
+      </svg>
+      <div>
+        <div class="brand-eyebrow">VisQuill · Geo-Analytics Studio</div>
+        <h1>Interactive Geographic Data Visualization</h1>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="btnToggleKpi" class="drawer-toggle-btn" aria-expanded="false" aria-controls="kpiDrawer" title="Show or hide the KPI ribbon (K)">
+        <span>KPIs <kbd>K</kbd></span><span class="drawer-chevron">▼</span>
+      </button>
+      <button type="button" id="btnLockKpi" class="drawer-toggle-btn" title="Lock the KPI ribbon in its current state">
+        <span id="lockKpiIcon" aria-hidden="true">🔓</span><span id="lockKpiText" class="hidden">Unlocked</span>
+      </button>
+      <button type="button" id="btnToggleControls" class="drawer-toggle-btn" aria-expanded="false" aria-controls="controlsDrawer" title="Data, map and display settings (C)">
+        <span>⚙ Settings <kbd>C</kbd></span><span class="drawer-chevron">▼</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="controlsDrawer" class="controls-drawer">
+    <div id="perceptualStatus" class="telemetry-bar" role="status" aria-live="polite">Initialising perceptual engine…</div>
+    <div class="controls-ribbon">
+      <div class="control-field">
+        <label for="mapLayerSelect">Map layer</label>
+        <select id="mapLayerSelect">
+          <option value="points" selected>Uniform points</option>
+          <option value="bubble">Proportional circles (area = quantity)</option>
+          <option value="heatmap">Kernel density heatmap</option>
+        </select>
+      </div>
+      <div class="control-field">
+        <label for="basemapSelect">Basemap</label>
+        <select id="basemapSelect">
+          <option value="streets" selected>Streets</option>
+          <option value="canvas">Canvas (light / dark auto)</option>
+          <option value="topo">Topographic</option>
+          <option value="satellite">Satellite imagery</option>
+        </select>
+      </div>
+      <div class="control-field" style="flex:0 0 auto;min-width:0">
+        <span class="lab">Theme</span>
+        <span class="seg" id="themeSeg" role="group" aria-label="Theme">
+          <button type="button" data-v="auto" aria-pressed="true" title="Follow the OS setting">Auto</button>
+          <button type="button" data-v="light" aria-pressed="false">Light</button>
+          <button type="button" data-v="dark" aria-pressed="false">Dark</button>
+        </span>
+      </div>
+      <div class="control-field" style="flex:0 0 auto;min-width:0">
+        <span class="lab">Kaggle CSV (Task 10)</span>
+        <button type="button" id="btnLoadCsv" class="btn">⤒ Upload CSV</button>
+        <input type="file" id="csvFileInput" accept=".csv" class="hidden">
+      </div>
+      <p class="drawer-note" id="drawerNote">–</p>
+      <p class="drawer-note" id="datasetCitation">–</p>
+    </div>
+  </div>
+</header>
+
+<!-- ============ KPI RIBBON ============ -->
+<section id="kpiDrawer" class="kpi-drawer" aria-label="Dataset summary">
+  <div class="kpi-strip">
+    <div class="kpi-card"><div class="kpi-label">Geographic units</div><div id="kpiCount" class="kpi-val">–</div><div id="kpiHueRule" class="kpi-sub">–</div></div>
+    <div class="kpi-card"><div id="kpiQtyLabel" class="kpi-label">Total</div><div id="kpiQtyVal" class="kpi-val">–</div><div id="kpiQtySub" class="kpi-sub">–</div></div>
+    <div class="kpi-card"><div class="kpi-label">Median unemployment</div><div id="kpiUnempVal" class="kpi-val">–</div><div id="kpiUnempSub" class="kpi-sub">–</div></div>
+    <div class="kpi-card"><div class="kpi-label">Active selection</div><div id="kpiSelectedName" class="kpi-val">None</div><div id="kpiSelectedSub" class="kpi-sub">Click any map marker or chart mark</div></div>
+  </div>
+</section>
+
+<!-- ============ WORKSPACE ============ -->
+<main class="workspace">
+  <!-- MAP PANEL -->
+  <section class="panel" aria-labelledby="mapTitle">
+    <div class="panel-header">
+      <div>
+        <div class="eyebrow">Geographic view</div>
+        <h2 id="mapTitle">Interactive map</h2>
+        <p id="mapSubtitle">–</p>
+      </div>
+      <div class="btn-group-mini">
+        <button type="button" id="btnPin" class="btn sm" aria-pressed="false" title="Pin the lens in place (P)">📌 Pin <kbd>P</kbd></button>
+        <button type="button" id="btnResetMap" class="btn sm" title="Fit the map to the data extent">⤢ Fit extent</button>
+      </div>
+    </div>
+
+    <div class="lens-toolbar" aria-label="Dataset and lens controls">
+      <span class="lbl">Data</span>
+      <select id="datasetSelect" class="tb-select" title="Dataset (Tasks 1 &amp; 10)">
+        <option value="tp">TP · 10 wilayas</option>
+        <option value="algeria" selected>Algeria · RGPH 2008</option>
+        <option value="india">Kaggle · India</option>
+      </select>
+      <span class="tb-sep" aria-hidden="true"></span>
+      <span class="lbl">Lens</span>
+      <span class="seg" id="lensModeSeg" role="group" aria-label="Lens mode">
+        <button type="button" data-v="visquill" aria-pressed="true" title="VisQuill radial lens (L)">VisQuill radial <kbd>L</kbd></button>
+        <button type="button" data-v="fisheye" aria-pressed="false" title="Cartesian fisheye (F)">Fisheye <kbd>F</kbd></button>
+        <button type="button" data-v="excentric" aria-pressed="false" title="Excentric labeling (E)">Excentric <kbd>E</kbd></button>
+        <button type="button" data-v="off" aria-pressed="false">Off</button>
+      </span>
+      <button type="button" id="btnLensTune" class="btn sm" aria-expanded="false" aria-controls="lensTune" title="Show the lens settings (T)">⚙ Lens settings <span class="drawer-chevron">▼</span></button>
+
+      <div id="lensTune" class="lens-tune hidden">
+      <span id="visquillParams" class="lens-params">
+        <label class="lens-slider">Aperture<input type="range" id="vqRadiusSlider" min="60" max="160" step="2" value="92"><span id="vqRadiusVal" class="lens-num">92px</span></label>
+        <label class="lens-slider" title="Scroll over the lens, or [ and ]">Zoom<input type="range" id="vqMagSlider" min="1" max="8" step="0.5" value="3"><span id="vqMagVal" class="lens-num">×3.0</span></label>
+        <span class="lens-num" id="vqKm" title="Ground radius covered by the lens">r = – km</span>
+      </span>
+
+      <span id="fisheyeParams" class="lens-params hidden">
+        <span class="seg" id="feModeSeg" role="group" aria-label="Fisheye content">
+          <button type="button" data-v="map" aria-pressed="true" title="Distort the basemap and the markers together">Map + markers</button>
+          <button type="button" data-v="markers" aria-pressed="false" title="TP variant: only markers move, with leader lines">Markers only</button>
+        </span>
+        <span class="seg" id="fePreset" role="group" aria-label="Distortion preset">
+          <button type="button" data-v="1.5" aria-pressed="false">Subtle</button>
+          <button type="button" data-v="3" aria-pressed="true">Balanced</button>
+          <button type="button" data-v="5" aria-pressed="false">Strong</button>
+        </span>
+        <label class="lens-slider" title="[ and ] keys"><i>d</i><input type="range" id="lensDistortion" min="0" max="6" step="0.5" value="3"><span id="lensDistortionVal" class="lens-num">3.0</span></label>
+        <label class="lens-slider">W<input type="range" id="lensWidth" min="150" max="500" step="10" value="300"><span id="lensWidthVal" class="lens-num">300</span></label>
+        <label class="lens-slider">H<input type="range" id="lensHeight" min="100" max="400" step="10" value="200"><span id="lensHeightVal" class="lens-num">200</span></label>
+        <span class="lens-profile" title="Sarkar–Brown transfer function g(t)"><svg id="profileSvg" width="74" height="40" aria-hidden="true"></svg><span class="pf" id="profileText"></span></span>
+      </span>
+
+      <span id="excentricParams" class="lens-params hidden">
+        <label class="lens-slider">Focus radius<input type="range" id="exRadiusSlider" min="30" max="140" step="5" value="70"><span id="exRadiusVal" class="lens-num">70px</span></label>
+      </span>
+      <p class="lens-caption" id="lensCaption">–</p>
+      </div>
+    </div>
+
+    <div class="map-stage" id="mapStage">
+      <div id="viewDiv" aria-label="Map"></div>
+      <canvas id="feCanvas" aria-hidden="true"></canvas>
+      <div id="vqPortal" aria-hidden="true"><div id="lensViewDiv"></div></div>
+      <svg id="lensOverlay" aria-hidden="true"></svg>
+            <div id="zoomChip" class="map-chip">zoom –</div>
+      <div id="mapLegend"></div>
+    </div>
+
+    <div class="inspector-bar">
+      <span id="mapSelectionInfo">–</span>
+      <span id="zoomStatusTag" class="tag">–</span>
+    </div>
+  </section>
+
+  <!-- CHART PANEL -->
+  <section class="panel" aria-labelledby="chartTitle">
+    <div class="panel-header">
+      <div>
+        <div class="eyebrow">Statistical view</div>
+        <h2 id="chartTitle">–</h2>
+        <p id="chartSubtitle">–</p>
+      </div>
+      <div class="btn-group-mini">
+        <button type="button" id="btnExportChart" class="btn sm" title="Download the active chart as a 2× PNG">⤓ PNG</button>
+        <button type="button" id="btnClearSelection" class="btn sm">✕ Clear</button>
+      </div>
+    </div>
+    <div class="chart-tabs" role="tablist" id="chartTabs">
+      <button role="tab" data-v="bar" aria-selected="true">Bar</button>
+      <button role="tab" data-v="scatter" aria-selected="false">Scatter</button>
+      <button role="tab" data-v="lollipop" aria-selected="false">Ranked lollipop</button>
+      <button role="tab" data-v="pie" aria-selected="false" id="pieTab">Pie (7 + Other)</button>
+      <button role="tab" data-v="treemap" aria-selected="false">Treemap</button>
+      <button role="tab" data-v="bubble" aria-selected="false">Bubble</button>
+      <button role="tab" data-v="force" aria-selected="false">Proximity graph</button>
+    </div>
+    <div class="chart-tools">
+      <span class="lab">Indicator</span>
+      <span class="seg" id="metricSeg" role="group" aria-label="Indicator">
+        <button type="button" data-v="unemployment" aria-pressed="true">Unemployment</button>
+        <button type="button" data-v="population" aria-pressed="false" id="metricQtyBtn">Population</button>
+      </span>
+      <span id="sortGroup" style="display:inline-flex;gap:10px;align-items:center">
+        <span class="lab">Order</span>
+        <span class="seg" id="sortSeg" role="group" aria-label="Bar order">
+          <button type="button" data-v="data" aria-pressed="false">Dataset</button>
+          <button type="button" data-v="desc" aria-pressed="true">Ranked</button>
+        </span>
+      </span>
+    </div>
+    <div id="chartStage" class="chart-stage"></div>
+    <p class="chart-note" id="chartNote"></p>
+    <div class="inspector-bar">
+      <span id="chartSelectionInfo">–</span>
+      <span id="encodingBadge" class="tag">–</span>
+    </div>
+  </section>
+</main>
+
+<!-- ============ METHODOLOGY (Task 9 deliverable + answers) ============ -->
+<section class="panel method" aria-labelledby="methodTitle">
+  <div class="panel-header"><div><div class="eyebrow">Methodology</div><h2 id="methodTitle">Design rationale, answers &amp; sources</h2>
+    <p>Justification table (Task 9), answers to the TP questions (Tasks 6, 9, 10), lenses and shortcuts.</p></div></div>
+  <div class="tabs" role="tablist" id="methodTabs">
+    <button role="tab" data-v="enc" aria-selected="true">Justification table</button>
+    <button role="tab" data-v="lens" aria-selected="false">The three lenses</button>
+    <button role="tab" data-v="qa" aria-selected="false">Answers</button>
+    <button role="tab" data-v="data" aria-selected="false">Data &amp; sources</button>
+    <button role="tab" data-v="keys" aria-selected="false">Shortcuts</button>
+  </div>
+  <div class="method-body">
+    <div data-pane="enc">
+      <div class="table-scroll"><table>
+        <thead><tr><th>View</th><th>Data attributes</th><th>Visual variables</th><th>Perceptual task</th><th>Why it suits the data</th></tr></thead>
+        <tbody>
+          <tr><td>Point map</td><td>lon/lat (spatial), unit (nominal)</td><td>Planar position; hue; Ø = 0.3° visual angle</td><td>Locate, identify</td><td>Position on the map is the only expressive channel for geography (Mackinlay). Hue identifies units; ≤ 10 hues (Healey &amp; Enns) — beyond that, region hue or 9 hues + grey "Other", always with labels.</td></tr>
+          <tr><td>Proportional circles</td><td>quantity (ratio, extensive) + colour</td><td>Area via √ scale; hue or sequential value</td><td>Rough magnitude</td><td>Counts depend on unit size, so never a choropleth. √ scale compensates the Stevens exponent for area; diameters bounded by visual angle [0.3°, 1.2°]. Legend with 3 reference circles.</td></tr>
+          <tr><td>Heatmap</td><td>position weighted by indicator</td><td>Sequential value (YlOrRd)</td><td>Find dense regions</td><td>Overview first (Shneiderman). Ordered light→dark ramp, never a rainbow. Weights normalised to 0–1 so both indicators share one density scale.</td></tr>
+          <tr><td>Bar chart</td><td>unit × indicator</td><td>Length on a zero baseline</td><td>Precise comparison, ratios</td><td>Length is near the top of Cleveland &amp; McGill's ranking. Horizontal when &gt; 12 bars or on compact screens so names stay horizontal.</td></tr>
+          <tr><td>Scatter plot</td><td>quantity × unemployment</td><td>2 positions (log x if range &gt; 10×); hue</td><td>Correlation, outliers, quadrants</td><td>Two quantitative attributes → two common scales, the most accurate channel. Median lines create four quadrants; only selected point and extremes are labelled (data-ink).</td></tr>
+          <tr><td>Ranked lollipop</td><td>unit × indicator, sorted</td><td>Position on a common scale; order</td><td>Rank, compare to median</td><td>Replaces the pie for ranking: positions are read far more accurately than angles. Median line as reference.</td></tr>
+          <tr><td>Pie (7 + Other)</td><td>quantity share</td><td>Angle / arc</td><td>Rough part-to-whole</td><td>Kept for Task 3 but limited to 7 slices + "Other"; the side list gives exact shares. Locked to the quantity: rates cannot be summed into a whole.</td></tr>
+          <tr><td>Treemap</td><td>region ▸ unit, quantity</td><td>Area, containment, hue</td><td>Part-to-whole in a hierarchy</td><td>Scales to 18–30 units better than a pie and shows both levels at once.</td></tr>
+          <tr><td>Bubble chart</td><td>unemployment × quantity × indicator</td><td>2 positions + area</td><td>Overview of 3 attributes</td><td>Secondary view; area only for rough reading, the precise reading stays on the two positions.</td></tr>
+          <tr><td>Proximity graph</td><td>great-circle distance between units</td><td>Connection, node area</td><td>Neighbourhood, clusters</td><td>Links = units closer than a data-driven threshold (+ nearest neighbour), so isolated Saharan units stay attached.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div data-pane="lens" class="hidden">
+      <div class="qa"><h4>1 · VisQuill radial lens — focus + context with in-place analytics</h4>
+        <p>The aperture is a second, synchronised MapView clipped to a circle: the ground under it is magnified ×M uniformly (scale = main scale ÷ M), so shapes and relative distances inside stay correct; its true ground radius is shown in km. The ring is an analytic instrument computed live from the units inside the aperture: four sectors (quantity, unemployment with the national-median reference arc, regional share, lens vs country), each a set of radial bars on a curved section band. Bars are keyed d3 joins, so they grow, shrink and slide as the lens moves. The lens is directly manipulated: drag to move, knob to resize, scroll to zoom; outside context is softly faded. Hovering or clicking a magnified marker or a bar is linked to the map and every chart.</p></div>
+      <div class="qa"><h4>2 · Cartesian fisheye (Task 6) — Sarkar &amp; Brown 1992, Furnas 1986</h4>
+        <p>x and y are distorted separately by g(t) = (d+1)t / (d|t|+1) inside a straight-bordered frame. In <b>Map + markers</b> mode the basemap itself is warped: its tiles are fetched at ×(d+1) resolution and each screen pixel is inverse-mapped with g⁻¹(s) = s / (d+1 − d|s|), so the map and markers stay geometrically consistent and the place names on the magnified map make extra labels unnecessary. In <b>Markers only</b> mode (the strict TP variant) the basemap stays true and each displaced marker keeps a dashed leader line to its real position. The warped grid shows stretching (×(d+1) at the focus) and compression (×1/(d+1) at the border).</p></div>
+      <div class="qa"><h4>3 · Excentric labeling — Fekete &amp; Plaisant 1999</h4>
+        <p>A focus circle follows the pointer; every unit inside it gets a label in a left or right column, sorted by y and joined to the true position by an elbow line. Nothing is displaced (lie factor = 1) and labels never overlap, which makes it the most precise lens for dense clusters such as the Algiers–Blida–Tizi Ouzou corridor.</p></div>
+    </div>
+    <div data-pane="qa" class="hidden">
+      <div class="qa"><h4>Task 6 — Which geographic properties are lost inside the fisheye, and why are leader lines acceptable?</h4>
+        <p><b>Distance</b>: the local scale is g′(t) = (d+1)/(d|t|+1)², from ×(d+1) at the focus to ×1/(d+1) at the border, so equal ground distances look different. <b>Area</b>: the local area factor is g′(tx)·g′(ty), up to (d+1)² at the centre. <b>Direction</b>: x and y are stretched by different factors, so bearings from the focus bend (only axis-aligned directions keep their angle). The <b>order</b> along each axis is preserved (g is monotonic).</p>
+        <p>This is acceptable because the lie is <b>disclosed and bounded</b>: in the markers-only variant the basemap stays true and every moved marker is tied to its true position by a leader line and an anchor; in the map variant map and markers move together, so nothing is mismatched, displacement is zero on the frame, and the grid shows the distortion. The reader can always recover the true geometry (Tufte's lie factor is made visible instead of hidden).</p></div>
+      <div class="qa"><h4>Task 9 — Why must a bar chart start at zero but not a scatter plot?</h4>
+        <p>A bar encodes its value as <b>length</b>, and readers compare lengths as ratios; cutting the axis changes those ratios and creates a lie factor ≫ 1. A scatter plot encodes values as <b>position</b>; its task is correlation, clusters and outliers, not ratios to zero, so the domain is fitted to the data (and a log axis cannot include zero).</p></div>
+      <div class="qa"><h4>Task 10 — Does the real data change colour, scale or chart choices?</h4>
+        <p><b>More than 10 units</b> (18 wilayas, 20 states): one hue per unit is no longer separable (Healey &amp; Enns), so the default colour becomes <i>region</i> (5 hues) plus direct labels, and "Unit" colour keeps 9 hues for the largest units and folds the rest into grey "Other". <b>Very different magnitudes</b> (Algiers 2.99 M vs Tamanrasset 0.18 M; Uttar Pradesh vs Himachal Pradesh): log x in the scatter (Cleveland &amp; McGill) and a √ area scale with a 0.3° floor so small units stay visible (Stevens, Ware). <b>Outliers</b> (Haryana ≈ 26 % unemployment): the scatter's median quadrants and extreme labels make them explicit. <b>More bars</b>: horizontal bar chart above 12 units. <b>Part-to-whole</b>: pie capped at 7 + Other and the treemap added (Munzner). <b>Density</b>: the dense Algerian Tell makes the lenses essential (Furnas, Shneiderman).</p></div>
+    </div>
+    <div data-pane="data" class="hidden">
+      <h3>TP wilayas (Tasks 1–9)</h3>
+      <p>10 wilayas; Batna and Tamanrasset were added for Task 1. Population and unemployment are <b>illustrative teaching values</b>, not official statistics. City-centre coordinates.</p>
+      <h3>Algeria · RGPH 2008 (Task 10)</h3>
+      <p>Population: 2008 general census (RGPH 2008, ONS), column "2008" of the Kaggle dataset <i>Algerian provinces by population</i> (abdelhadik), in millions — 18 of the 48 wilayas. Coordinates: chef-lieu centres, matching the MIT-licensed <i>Mohamed-gp/algeria_69_wilayas</i> file. <b>Unemployment is not in that dataset</b>: the per-wilaya rates are illustrative and labelled as such everywhere.</p>
+      <h3>India · CMIE (Task 10)</h3>
+      <p>Kaggle <i>Unemployment in India</i> (gokulrajkmv), CMIE monthly data 2019–2020, averaged per state with <code>d3.rollup</code>; "Estimated Employed" replaces population (millions). Region = the dataset's zone column. The CSV loader reproduces this aggregation from the raw Kaggle file, so you can check the values directly.</p>
+      <h3>Custom CSV</h3>
+      <p>The loader trims column names, recognises name / longitude / latitude / quantity / rate columns (including the Kaggle India headers), averages repeated rows per unit with <code>d3.rollup</code>, keeps 8–30 units and converts raw counts to millions.</p>
+    </div>
+    <div data-pane="keys" class="hidden">
+      <div class="keys">
+        <div><kbd>F</kbd> fisheye lens</div><div><kbd>L</kbd> VisQuill loupe</div><div><kbd>E</kbd> excentric labels</div><div><kbd>P</kbd> pin / unpin the lens</div>
+        <div><kbd>[</kbd> <kbd>]</kbd> distortion / zoom − +</div><div><kbd>←</kbd> <kbd>→</kbd> step through units</div>
+        <div><kbd>T</kbd> lens settings</div><div><kbd>Esc</kbd> clear selection</div><div><kbd>C</kbd> controls · <kbd>K</kbd> KPIs</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer id="sourceFooter" class="studio-footer">–</footer>
+<div id="visTooltip" class="vis-tooltip" role="tooltip"></div>
+
+<script type="module">
+/* =======================================================================
+   1. IMPORTS
+   ======================================================================= */
+import EsriMap from "https://js.arcgis.com/5.2/@arcgis/core/Map.js";
+import Basemap from "https://js.arcgis.com/5.2/@arcgis/core/Basemap.js";
+import TileLayer from "https://js.arcgis.com/5.2/@arcgis/core/layers/TileLayer.js";
+import MapView from "https://js.arcgis.com/5.2/@arcgis/core/views/MapView.js";
+import GraphicsLayer from "https://js.arcgis.com/5.2/@arcgis/core/layers/GraphicsLayer.js";
+import FeatureLayer from "https://js.arcgis.com/5.2/@arcgis/core/layers/FeatureLayer.js";
+import Graphic from "https://js.arcgis.com/5.2/@arcgis/core/Graphic.js";
+import Point from "https://js.arcgis.com/5.2/@arcgis/core/geometry/Point.js";
+import Extent from "https://js.arcgis.com/5.2/@arcgis/core/geometry/Extent.js";
+import SimpleMarkerSymbol from "https://js.arcgis.com/5.2/@arcgis/core/symbols/SimpleMarkerSymbol.js";
+import HeatmapRenderer from "https://js.arcgis.com/5.2/@arcgis/core/renderers/HeatmapRenderer.js";
+import * as reactiveUtils from "https://js.arcgis.com/5.2/@arcgis/core/core/reactiveUtils.js";
+
+const d3 = window.d3;
+const $ = id => document.getElementById(id);
+
+/* =======================================================================
+   2. DATASETS (Task 1 + Task 10). Each source keeps its own key name
+      (wilaya / state) and is normalised to `name` at load time.
+   ======================================================================= */
+const DATASETS = {
+  tp: {
+    title:"TP wilayas (10 units)", unitLabel:"Wilaya", qtyName:"Population", key:"wilaya",
+    citation:"TP teaching dataset — population and unemployment are illustrative values, not official statistics.",
+    bounds:{ xmin:-9.5, xmax:12.5, ymin:18.5, ymax:37.8 },
+    records:[
+      { wilaya:"Algiers",     region:"North-Centre", longitude: 3.0588, latitude:36.7538, population:3.00, unemployment:11.0 },
+      { wilaya:"Oran",        region:"North-West",   longitude:-0.6417, latitude:35.6971, population:1.60, unemployment:12.5 },
+      { wilaya:"Constantine", region:"North-East",   longitude: 6.6147, latitude:36.3650, population:0.95, unemployment:13.0 },
+      { wilaya:"Annaba",      region:"North-East",   longitude: 7.7667, latitude:36.9000, population:0.65, unemployment:10.5 },
+      { wilaya:"Tlemcen",     region:"North-West",   longitude:-1.3167, latitude:34.8828, population:0.75, unemployment:14.0 },
+      { wilaya:"Bejaia",      region:"North-East",   longitude: 5.0667, latitude:36.7500, population:0.90, unemployment: 9.5 },
+      { wilaya:"Setif",       region:"Highlands",    longitude: 5.4000, latitude:36.1900, population:1.00, unemployment:12.0 },
+      { wilaya:"Ghardaia",    region:"Sahara",       longitude: 3.6736, latitude:32.4902, population:0.45, unemployment: 8.5 },
+      { wilaya:"Batna",       region:"Highlands",    longitude: 6.1741, latitude:35.5559, population:1.15, unemployment:13.5 }, // Task 1 — illustrative
+      { wilaya:"Tamanrasset", region:"Sahara",       longitude: 5.5228, latitude:22.7850, population:0.25, unemployment: 9.0 }  // Task 1 — illustrative
+    ]
+  },
+  algeria: {
+    title:"Algeria · 18 wilayas", unitLabel:"Wilaya", qtyName:"Population", key:"wilaya",
+    citation:"Population: RGPH 2008 census (ONS) via Kaggle 'Algerian provinces by population' (abdelhadik); coordinates: chef-lieu centres (Mohamed-gp/algeria_69_wilayas, MIT). Unemployment: illustrative.",
+    bounds:{ xmin:-9.5, xmax:12.5, ymin:18.5, ymax:37.8 },
+    records:[
+      { wilaya:"Algiers",     region:"North-Centre", longitude: 3.0588, latitude:36.7538, population:2.988, unemployment:10.8 },
+      { wilaya:"Sétif",       region:"Highlands",    longitude: 5.4137, latitude:36.1911, population:1.490, unemployment:11.9 },
+      { wilaya:"Oran",        region:"North-West",   longitude:-0.6417, latitude:35.6971, population:1.454, unemployment:12.2 },
+      { wilaya:"Tizi Ouzou",  region:"North-Centre", longitude: 4.0459, latitude:36.7118, population:1.128, unemployment:10.4 },
+      { wilaya:"Batna",       region:"Highlands",    longitude: 6.1741, latitude:35.5559, population:1.120, unemployment:13.4 },
+      { wilaya:"Djelfa",      region:"Highlands",    longitude: 3.2500, latitude:34.6728, population:1.092, unemployment:13.8 },
+      { wilaya:"Blida",       region:"North-Centre", longitude: 2.8277, latitude:36.4700, population:1.003, unemployment: 9.8 },
+      { wilaya:"Chlef",       region:"North-West",   longitude: 1.3345, latitude:36.1653, population:1.002, unemployment:12.6 },
+      { wilaya:"Tlemcen",     region:"North-West",   longitude:-1.3167, latitude:34.8828, population:0.949, unemployment:13.6 },
+      { wilaya:"Constantine", region:"North-East",   longitude: 6.6147, latitude:36.3650, population:0.938, unemployment:12.9 },
+      { wilaya:"Béjaïa",      region:"North-East",   longitude: 5.0667, latitude:36.7500, population:0.913, unemployment: 9.5 },
+      { wilaya:"Skikda",      region:"North-East",   longitude: 6.9092, latitude:36.8762, population:0.899, unemployment:11.7 },
+      { wilaya:"Tiaret",      region:"Highlands",    longitude: 1.3170, latitude:35.3710, population:0.847, unemployment:13.2 },
+      { wilaya:"Biskra",      region:"Sahara",       longitude: 5.7248, latitude:34.8504, population:0.721, unemployment:12.1 },
+      { wilaya:"Annaba",      region:"North-East",   longitude: 7.7667, latitude:36.9000, population:0.609, unemployment:10.5 },
+      { wilaya:"Ouargla",     region:"Sahara",       longitude: 5.3250, latitude:31.9493, population:0.559, unemployment: 9.1 },
+      { wilaya:"Ghardaïa",    region:"Sahara",       longitude: 3.6736, latitude:32.4902, population:0.364, unemployment: 8.5 },
+      { wilaya:"Tamanrasset", region:"Sahara",       longitude: 5.5228, latitude:22.7850, population:0.177, unemployment: 8.9 }
+    ]
+  },
+  india: {
+    title:"India · 20 states (CMIE 2019–2020)", unitLabel:"State", qtyName:"Estimated employed", key:"state",
+    citation:"Source: Kaggle 'Unemployment in India' (gokulrajkmv) — CMIE monthly data 2019–2020, averaged per state with d3.rollup.",
+    bounds:{ xmin:67.0, xmax:98.0, ymin:6.5, ymax:37.5 },
+    records:[
+      { state:"Uttar Pradesh",    region:"North",     longitude:80.9462, latitude:26.8467, population:56.25, unemployment:12.5 },
+      { state:"Maharashtra",      region:"West",      longitude:75.7139, latitude:19.7515, population:39.80, unemployment: 7.6 },
+      { state:"West Bengal",      region:"East",      longitude:87.8550, latitude:22.9868, population:33.40, unemployment:10.1 },
+      { state:"Bihar",            region:"East",      longitude:85.3131, latitude:25.0961, population:24.15, unemployment:18.9 },
+      { state:"Tamil Nadu",       region:"South",     longitude:78.6569, latitude:11.1271, population:23.90, unemployment: 9.3 },
+      { state:"Madhya Pradesh",   region:"West",      longitude:78.6569, latitude:22.9734, population:22.30, unemployment: 7.4 },
+      { state:"Karnataka",        region:"South",     longitude:75.7139, latitude:15.3173, population:21.65, unemployment: 6.7 },
+      { state:"Gujarat",          region:"West",      longitude:71.1924, latitude:22.2587, population:21.40, unemployment: 6.4 },
+      { state:"Rajasthan",        region:"North",     longitude:74.2179, latitude:27.0238, population:19.75, unemployment:14.1 },
+      { state:"Andhra Pradesh",   region:"South",     longitude:79.7400, latitude:15.9129, population:15.40, unemployment: 7.5 },
+      { state:"Telangana",        region:"South",     longitude:79.0193, latitude:18.1124, population:14.20, unemployment: 7.8 },
+      { state:"Odisha",           region:"East",      longitude:85.0985, latitude:20.9517, population:12.85, unemployment: 5.7 },
+      { state:"Kerala",           region:"South",     longitude:76.2711, latitude:10.8505, population: 9.45, unemployment:10.2 },
+      { state:"Jharkhand",        region:"East",      longitude:85.2799, latitude:23.6102, population: 9.10, unemployment:20.6 },
+      { state:"Assam",            region:"Northeast", longitude:92.9376, latitude:26.2006, population: 9.60, unemployment: 6.4 },
+      { state:"Punjab",           region:"North",     longitude:75.3412, latitude:31.1471, population: 8.75, unemployment:12.0 },
+      { state:"Chhattisgarh",     region:"West",      longitude:81.8661, latitude:21.2787, population: 8.40, unemployment: 9.2 },
+      { state:"Haryana",          region:"North",     longitude:76.0856, latitude:29.0588, population: 6.95, unemployment:26.2 },
+      { state:"Delhi",            region:"North",     longitude:77.1025, latitude:28.7041, population: 4.65, unemployment:16.7 },
+      { state:"Himachal Pradesh", region:"North",     longitude:77.1734, latitude:31.1048, population: 2.15, unemployment:13.7 }
+    ]
+  }
+};
+
+/* =======================================================================
+   3. STATE
+   ======================================================================= */
+const state = {
+  key:"algeria", meta:null, data:[], regions:[],
+  metric:"unemployment", chart:"bar", sort:"desc",
+  layer:"points", basemap:"streets", colorBy:"region", theme:"auto",
+  selected:null, hovered:null
+};
+const nameIndex = () => new Map(state.data.map(d => [d.name, d]));
+const datum = n => state.data.find(d => d.name === n);
+const qty = () => state.meta.qtyName;
+const fmtQty = v => v >= 1 ? `${v >= 10 ? v.toFixed(1) : v.toFixed(2)} M` : `${Math.round(v * 1000)} k`;
+const fmtPct = v => `${v.toFixed(1)} %`;
+const fmtMetric = (m, v) => m === "population" ? fmtQty(v) : fmtPct(v);
+const metricLabel = m => m === "population" ? qty() : "Unemployment";
+const metricAxis = m => m === "population" ? `${qty()} (millions)` : "Unemployment rate (%)";
+
+/* =======================================================================
+   4. TASK 7 — PERCEPTION: visual angle, tiers, preferences, colour
+   ======================================================================= */
+const CSS_PX_MM = 25.4 / 96;      // 1 CSS px = 0.2646 mm
+const PX_TO_PT  = 0.75;           // ArcGIS symbol sizes are in points (1 pt = 4/3 px)
+function degToPx(deg, distanceCm = 60){
+  const mm = 2 * distanceCm * 10 * Math.tan(deg * Math.PI / 360);
+  return mm / CSS_PX_MM;
+}
+const mqCoarse  = matchMedia("(pointer: coarse)");
+const mqReduced = matchMedia("(prefers-reduced-motion: reduce)");
+const mqDark    = matchMedia("(prefers-color-scheme: dark)");
+
+/* Categorical palette — the project's original palette (light / dark steps of the same hues).
+   Sequential = YlOrRd (light → dark), as in the original code; never a rainbow. */
+const PALETTE = {
+  light:["#0284c7","#ea580c","#059669","#7c3aed","#db2777","#65a30d","#d97706","#0d9488","#4f46e5","#e11d48"],
+  dark: ["#38bdf8","#fb923c","#34d399","#a78bfa","#f472b6","#a3e635","#fbbf24","#2dd4bf","#818cf8","#fb7185"]
+};
+const SEQ = { light:["#fed976","#feb24c","#fd8d3c","#f03b20","#bd0026"], dark:["#fed976","#feb24c","#fd8d3c","#f03b20","#bd0026"] };
+const seqInterp = t => d3.interpolateYlOrRd(0.22 + 0.78 * t);   // skip the palest yellows (unreadable on white)
+
+let screen = {}, tier = "wide";
+let P = { D:60, labelPx:14, rMin:3.1, rMax:12.6, markerPx:12.6, target:36 };
+
+function measureScreenAndPreferences(){
+  screen = {
+    w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1,
+    touch: mqCoarse.matches, reduced: mqReduced.matches,
+    dark: state.theme === "auto" ? mqDark.matches : state.theme === "dark"
+  };
+  tier = screen.w < 700 ? "compact" : screen.w < 1100 ? "medium" : "wide";
+  const D = screen.touch ? 35 : 60;                                // viewing distance (cm)
+  P = {
+    D,
+    labelPx: Math.max(12, Math.round(degToPx(0.35, D))),            // label height ≥ 0.35°
+    rMin: degToPx(0.30, D) / 2,                                     // marker Ø ≥ 0.3°
+    rMax: degToPx(1.20, D) / 2,                                     // marker Ø ≤ 1.2°
+    markerPx: Math.max(10, degToPx(0.30, D)),                       // uniform point Ø = 0.3° (the visual-angle floor)
+    target: screen.touch ? Math.max(44, Math.round(degToPx(1.2, D))) : 36
+  };
+  const root = document.documentElement;
+  root.style.setProperty("--label-size", `${P.labelPx}px`);
+  root.style.setProperty("--control-min-h", `${P.target}px`);
+  document.body.classList.remove("tier-compact","tier-medium","tier-wide");
+  document.body.classList.add(`tier-${tier}`);
+  document.body.classList.toggle("dark-theme", screen.dark);
+  document.body.classList.toggle("reduced-motion", screen.reduced);
+
+  const href = `https://js.arcgis.com/5.2/@arcgis/core/assets/esri/themes/${screen.dark ? "dark" : "light"}/main.css`;
+  if ($("arcgisThemeLink").href !== href) $("arcgisThemeLink").href = href;
+
+  // compact tier: the pie is hidden and replaced by the (horizontal) bar chart
+  $("pieTab").hidden = tier === "compact";
+  if (tier === "compact" && state.chart === "pie") state.chart = "bar";
+
+  const n = state.data.length;
+  $("perceptualStatus").innerHTML = [
+    `screen <b>${screen.w}×${screen.h}</b>`, `dpr <b>${screen.dpr.toFixed(2)}</b>`, `tier <b>${tier}</b>`,
+    `pointer <b>${screen.touch ? "coarse · touch" : "fine · mouse"}</b>`, `D <b>${D} cm</b>`,
+    `label 0.35° → <b>${P.labelPx}px</b>`, `marker Ø <b>${(2*P.rMin).toFixed(1)}–${(2*P.rMax).toFixed(1)}px</b>`,
+    `target <b>${P.target}px</b>`, `theme <b>${screen.dark ? "dark" : "light"}</b>`, `motion <b>${screen.reduced ? "reduced · 0 ms" : "normal"}</b>`
+  ].map(s => `<span class="t">${s}</span>`).join("") +
+  `<span class="guardrail-pill">${n > 10 ? `Hue guardrail active · ${n} > 10 units` : `Within the 10-hue limit · ${n} units`}</span>`;
+}
+const dur = (ms = 450) => screen.reduced ? 0 : ms;
+const isDark = () => !!screen.dark;
+const css = v => getComputedStyle(document.body).getPropertyValue(v).trim();
+
+/* ---------- ONE colour resolver for the map AND every chart (Task 2) ---------- */
+let catScale, regionScale, seqScale;
+function rebuildColorScales(){
+  const pal = PALETTE[isDark() ? "dark" : "light"];
+  const n = state.data.length;
+  // ≤ 10 units: one hue per unit in fixed dataset order. > 10: the 9 largest keep a hue, the rest = "Other".
+  const keys = n <= 10 ? state.data.map(d => d.name)
+                       : [...state.data].sort((a,b) => b.population - a.population).slice(0, 9).map(d => d.name);
+  catScale = d3.scaleOrdinal().domain(keys).range(pal).unknown(css("--other"));
+  regionScale = d3.scaleOrdinal().domain(state.regions).range(pal).unknown(css("--other"));
+  seqScale = d3.scaleSequential(seqInterp).domain(d3.extent(state.data, d => d.unemployment));
+}
+/* Colour follows the indicator automatically:
+   unemployment → sequential YlOrRd (a rate = magnitude) · population → categorical hue
+   (one hue per unit when ≤ 10 units, otherwise one hue per region — Healey & Enns guardrail). */
+function syncColorBy(){ state.colorBy = state.metric === "unemployment" ? "unemployment" : state.data.length <= 10 ? "unit" : "region"; }
+function colorOf(d){
+  if (!d) return css("--other");
+  if (state.colorBy === "unemployment") return seqScale(d.unemployment);
+  if (state.colorBy === "region") return regionScale(d.region);
+  return catScale(d.name);
+}
+function inkOn(c){ const r = d3.rgb(c); return (0.2126*r.r + 0.7152*r.g + 0.0722*r.b) / 255 > 0.58 ? "#0b0b0b" : "#ffffff"; }
+
+/* =======================================================================
+   5. ARCGIS — main view + synchronised loupe view
+   ======================================================================= */
+const graphicsLayer = new GraphicsLayer({ title:"Geographic units" });
+const lensGraphicsLayer = new GraphicsLayer({ title:"Loupe mirror" });
+let heatmapLayer = null;
+const graphicBy = new Map();       // name -> Graphic (geometry may be displaced by the fisheye)
+const mirrorBy = new Map();        // name -> Graphic in the loupe view
+const truePointBy = new Map();     // name -> true Point (never modified)
+
+/* Basemaps are Esri raster tile services: the same tiles are re-sampled by the fisheye warp,
+   so the distorted map inside the lens is pixel-identical to the map around it. */
+const TILE_ROOT = "https://server.arcgisonline.com/ArcGIS/rest/services/";
+function basemapSpec(key){
+  if (key === "satellite") return { base:"World_Imagery", ref:"Reference/World_Boundaries_and_Places" };
+  if (key === "topo") return { base:"World_Topo_Map" };
+  if (key === "canvas") return isDark() ? { base:"Canvas/World_Dark_Gray_Base", ref:"Canvas/World_Dark_Gray_Reference" }
+                                        : { base:"Canvas/World_Light_Gray_Base", ref:"Canvas/World_Light_Gray_Reference" };
+  return { base:"World_Street_Map" };
+}
+function makeBasemap(spec){
+  return new Basemap({ baseLayers:[new TileLayer({ url:TILE_ROOT + spec.base + "/MapServer" })],
+                       referenceLayers: spec.ref ? [new TileLayer({ url:TILE_ROOT + spec.ref + "/MapServer" })] : [] });
+}
+let currentSpec = basemapSpec("streets");
+const map = new EsriMap({ basemap:makeBasemap(currentSpec), layers:[graphicsLayer] });
+const view = new MapView({ container:"viewDiv", map, center:[3.2, 29.5], zoom:4, popupEnabled:false });
+
+const lensMap = new EsriMap({ basemap:makeBasemap(currentSpec), layers:[lensGraphicsLayer] });
+const lensView = new MapView({
+  container:"lensViewDiv", map:lensMap, center:[3.2, 29.5], zoom:6, popupEnabled:false,
+  ui:{ components:[] }, constraints:{ rotationEnabled:false, snapToZoom:false }
+});
+
+function rebuildMapLayers(){
+  graphicsLayer.removeAll(); lensGraphicsLayer.removeAll();
+  graphicBy.clear(); mirrorBy.clear(); truePointBy.clear();
+  if (heatmapLayer) map.remove(heatmapLayer);
+  const maxQ = d3.max(state.data, d => d.population), maxU = d3.max(state.data, d => d.unemployment);
+  // big circles first so small ones stay on top (and clickable)
+  const ordered = [...state.data].sort((a,b) => b.population - a.population);
+  const features = ordered.map((d, i) => {
+    const pt = new Point({ longitude:d.longitude, latitude:d.latitude });
+    truePointBy.set(d.name, pt);
+    const attrs = { ObjectID:i+1, name:d.name, qtyN:d.population / maxQ, unempN:d.unemployment / maxU };
+    const g = new Graphic({ geometry:pt.clone(), attributes:attrs });
+    const m = new Graphic({ geometry:pt.clone(), attributes:{ ...attrs } });
+    graphicsLayer.add(g); lensGraphicsLayer.add(m);
+    graphicBy.set(d.name, g); mirrorBy.set(d.name, m);
+    return new Graphic({ geometry:pt.clone(), attributes:{ ...attrs } });
+  });
+  heatmapLayer = new FeatureLayer({
+    source:features, objectIdField:"ObjectID", geometryType:"point", spatialReference:{ wkid:4326 },
+    fields:[ {name:"ObjectID",type:"oid"},{name:"name",type:"string"},{name:"qtyN",type:"double"},{name:"unempN",type:"double"} ],
+    visible:false, renderer:makeHeatRenderer()
+  });
+  map.add(heatmapLayer, 0);
+}
+function makeHeatRenderer(){   // single-hue ramp, weights normalised 0–1 (never a rainbow)
+  const s = SEQ[isDark() ? "dark" : "light"];
+  const st = (r, h, a) => { const c = d3.rgb(h); return { ratio:r, color:`rgba(${c.r},${c.g},${c.b},${a})` }; };
+  return new HeatmapRenderer({
+    field: state.metric === "population" ? "qtyN" : "unempN",
+    colorStops:[ st(0, s[0], 0), st(.15, s[0], .5), st(.4, s[1], .72), st(.7, s[2], .85), st(1, s[4], .95) ],
+    radius:38, maxDensity:0.04, minDensity:0
+  });
+}
+
+/* --- Task 7 sizes + Task 9 proportional circles (√ area) --- */
+let rScale = d3.scaleSqrt();
+function markerSymbol(d){
+  const sel = d.name === state.selected, hov = d.name === state.hovered;
+  const focus = state.hovered || state.selected;
+  let diamPx = state.layer === "bubble" ? 2 * Math.max(P.rMin, rScale(d.population)) : P.markerPx;
+  if (state.layer !== "bubble") diamPx *= sel ? 1.45 : hov ? 1.25 : 1;
+  const c = d3.color(colorOf(d));
+  c.opacity = focus && !sel && !hov ? 0.35 : state.layer === "bubble" ? 0.85 : 1;
+  const onImagery = state.basemap === "satellite" || isDark();
+  return new SimpleMarkerSymbol({
+    style:"circle", color:c.formatRgb(), size:Math.max(4, diamPx * PX_TO_PT),
+    outline:{
+      color: sel ? (onImagery ? "#ffffff" : "#0b0b0b") : hov ? (onImagery ? "#ffffff" : "#4f46e5")
+           : (onImagery ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.95)"),
+      width: sel ? 3 : hov ? 2.2 : 1.2
+    }
+  });
+}
+function refreshMarkers(){
+  rScale = d3.scaleSqrt().domain([0, d3.max(state.data, d => d.population)]).range([0, P.rMax]);
+  state.data.forEach(d => {
+    const s = markerSymbol(d);
+    const g = graphicBy.get(d.name); if (g) g.symbol = s;
+    const m = mirrorBy.get(d.name); if (m) m.symbol = s.clone();
+  });
+  // keep the selected marker on top of the draw order
+  const sg = state.selected && graphicBy.get(state.selected);
+  if (sg){ graphicsLayer.remove(sg); graphicsLayer.add(sg); }
+}
+
+let lastBasemap = null;
+function updateMapMode(){
+  const spec = basemapSpec(state.basemap), id = spec.base;
+  if (id !== lastBasemap){ currentSpec = spec; map.basemap = makeBasemap(spec); lensMap.basemap = makeBasemap(spec); lastBasemap = id; }
+  const heat = state.layer === "heatmap";
+  if (heatmapLayer){ heatmapLayer.visible = heat; heatmapLayer.renderer = makeHeatRenderer(); }
+  graphicsLayer.visible = !heat;
+  const colorTxt = { unit:"hue by unit", region:"hue by region", unemployment:"sequential unemployment" }[state.colorBy];
+  const titles = {
+    points:`Uniform points · ${colorTxt}`,
+    bubble:`Proportional circles · area = ${qty().toLowerCase()} · ${colorTxt}`,
+    heatmap:`Kernel density · weighted by ${metricLabel(state.metric).toLowerCase()}`
+  };
+  const basemapTxt = { satellite:"Satellite", streets:"Streets", topo:"Topographic", canvas:"Canvas" }[state.basemap];
+  $("mapTitle").textContent = `${basemapTxt} map — ${titles[state.layer]}`;
+  $("mapSubtitle").textContent = heat
+    ? "Density overview. Lenses are disabled here: a density surface cannot be displaced or labelled honestly."
+    : "Overview first, zoom and filter, details on demand in the lens (Shneiderman).";
+  refreshMarkers(); renderMapLegend(); scheduleLensUpdate();
+}
+
+function renderMapLegend(){
+  const el = $("mapLegend"); let html = "";
+  const ramp = SEQ[isDark() ? "dark" : "light"];
+  if (state.layer === "heatmap"){
+    html = `<div class="blk"><h4>Density · ${metricLabel(state.metric)}</h4>
+      <div style="height:10px;border-radius:5px;background:linear-gradient(90deg,transparent,${ramp.join(",")})"></div>
+      <div style="display:flex;justify-content:space-between;color:var(--text-muted);margin-top:3px"><span>sparse</span><span>dense</span></div></div>`;
+    el.innerHTML = html; return;
+  }
+  if (state.colorBy === "unemployment"){
+    const [lo, hi] = seqScale.domain();
+    html += `<div class="blk"><h4>Unemployment rate</h4>
+      <div style="height:10px;border-radius:5px;background:linear-gradient(90deg,${ramp.join(",")})"></div>
+      <div class="tnum" style="display:flex;justify-content:space-between;color:var(--text-secondary);margin-top:3px"><span>${lo.toFixed(1)}%</span><span>${hi.toFixed(1)}%</span></div></div>`;
+  } else {
+    const items = state.colorBy === "region"
+      ? state.regions.map(r => [r, regionScale(r)])
+      : catScale.domain().map(k => [k, catScale(k)]).concat(state.data.length > 10 ? [["Other", css("--other")]] : []);
+    html += `<div class="blk"><h4>${state.colorBy === "region" ? "Region" : state.meta.unitLabel}</h4><div class="sw-list">${
+      items.map(([k,c]) => `<span class="sw" title="${k}"><i style="background:${c}"></i>${k}</span>`).join("")}</div></div>`;
+  }
+  if (state.layer === "bubble"){
+    const max = d3.max(state.data, d => d.population);
+    const nice = v => +d3.format(".1~r")(v) <= max ? +d3.format(".1~r")(v) : +d3.format(".2~r")(v);
+    const refs = [...new Set([nice(max), nice(max/4), nice(max/16)])];
+    const r = v => Math.max(P.rMin, rScale(v)), R = r(refs[0]), w = 2*R + 92, h = 2*R + 6;
+    html += `<div class="blk"><h4>${qty()} · circle area</h4><svg width="${w}" height="${h}">${refs.map(v => {
+      const rr = r(v), cy = h - 3 - rr;
+      return `<circle cx="${R+2}" cy="${cy}" r="${rr}" fill="none" stroke="var(--text-secondary)" stroke-width="1"/>
+        <line x1="${R+2}" x2="${2*R+12}" y1="${cy-rr}" y2="${cy-rr}" stroke="var(--text-muted)" stroke-dasharray="2 2"/>
+        <text x="${2*R+16}" y="${cy-rr+4}">${fmtQty(v)}</text>`; }).join("")}</svg></div>`;
+  }
+  el.innerHTML = html;
+}
+
+/* ---------- Task 8: adaptive zoom limits ---------- */
+const Z_MAX = 10;
+const lonToX = lon => lon * 20037508.34 / 180;
+const latToY = lat => Math.log(Math.tan((90 + lat) * Math.PI / 360)) / (Math.PI / 180) * 20037508.34 / 180;
+function dataExtent(){
+  return new Extent({
+    xmin:d3.min(state.data, d => d.longitude), xmax:d3.max(state.data, d => d.longitude),
+    ymin:d3.min(state.data, d => d.latitude),  ymax:d3.max(state.data, d => d.latitude),
+    spatialReference:{ wkid:4326 }
+  }).expand(1.3);                                                 // 30 % margin
+}
+function countryExtent(){   // constraint geometry in the view's Web Mercator SR
+  const b = state.meta.bounds || {
+    xmin:d3.min(state.data, d => d.longitude) - 4, xmax:d3.max(state.data, d => d.longitude) + 4,
+    ymin:d3.min(state.data, d => d.latitude) - 4,  ymax:d3.max(state.data, d => d.latitude) + 4 };
+  return new Extent({ xmin:lonToX(b.xmin), xmax:lonToX(b.xmax), ymin:latToY(b.ymin), ymax:latToY(b.ymax), spatialReference:{ wkid:3857 } });
+}
+let zFit = null;
+async function applyZoomLimits(){
+  if (!view.ready) return;
+  view.constraints = { rotationEnabled:false };                    // release limits before fitting
+  try { await view.goTo(dataExtent(), { animate:false }); } catch(e){ /* superseded */ }
+  zFit = view.zoom;                                                // zoom that fits THIS screen
+  const minZ = Math.max(1, Math.floor(zFit) - 1);
+  view.constraints = { minZoom:minZ, maxZoom:Z_MAX, rotationEnabled:false, geometry:countryExtent() };
+  $("zoomStatusTag").textContent = `zoom limits [${minZ} … ${Z_MAX}] · fit ${zFit.toFixed(1)} · rotation locked`;
+  updateZoomChip(); scheduleLensUpdate();
+}
+async function zoomToWilayaAdaptive(d){
+  if (!view.ready || !d) return;
+  const target = new Point({ longitude:d.longitude, latitude:d.latitude });
+  const p = view.toScreen(target);
+  const inCentral60 = p && p.x > .2*view.width && p.x < .8*view.width && p.y > .2*view.height && p.y < .8*view.height;
+  const opts = { duration:dur(600), easing:"ease-in-out", animate:!screen.reduced };   // constant ~600 ms (Heer & Robertson)
+  const minZ = view.constraints.minZoom ?? 1, maxZ = view.constraints.maxZoom ?? Z_MAX;
+  const clamp = z => Math.max(minZ, Math.min(maxZ, z));
+  try {
+    if (inCentral60) await view.goTo({ target }, opts);                              // pan only
+    else await view.goTo({ target, zoom:clamp(Math.floor(view.zoom) + 1) }, opts);   // at most +1 level
+  } catch(e){ /* interrupted by a newer navigation */ }
+  scheduleLensUpdate();
+}
+function updateZoomChip(){
+  const c = view.constraints || {};
+  $("zoomChip").innerHTML = `zoom <b>${(view.zoom ?? 0).toFixed(1)}</b> · min ${c.minZoom ?? "–"} · max ${c.maxZoom ?? "–"}`;
+}
+
+/* =======================================================================
+   6. LENS SYSTEM — VisQuill radial lens · fisheye (Task 6) · excentric labels
+   ======================================================================= */
+let lensMode = "visquill";
+const lens = { cx:0, cy:0, w:300, h:200, d:3, feMap:true, exR:70, pinned:false };
+const vq = { cx:0, cy:0, R:92, M:3, placed:false, drag:null, inside:[] };
+let pointerIn = false, rafPending = false, warpBroken = false, feItems = [];
+const LENS_CAPTION = {
+  visquill:"VisQuill radial lens — drag it, resize it with the knob, scroll on it to zoom. The circle is a live ×M map; the ring aggregates every unit inside it.",
+  fisheye:"Cartesian fisheye (Sarkar & Brown 1992) — the map and the markers are magnified ×(d+1) at the focus and compressed at the frame; outside the frame nothing moves.",
+  excentric:"Excentric labeling (Fekete & Plaisant 1999) — every unit in the focus circle gets a non-overlapping label; nothing is displaced.",
+  off:"Lens off — pure overview."
+};
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Sarkar & Brown (1992): t ∈ [-1, 1] → [-1, 1], magnifying near 0; gInv is its exact inverse
+function g(t, d){ const a = Math.abs(t); return Math.sign(t) * ((d + 1) * a) / (d * a + 1); }
+function gInv(s, d){ const a = Math.abs(s); return Math.sign(s) * a / (d + 1 - d * a); }
+const gPrime = (t, d) => (d + 1) / Math.pow(d * Math.abs(t) + 1, 2);
+function fisheye(p){
+  const hw = lens.w / 2, hh = lens.h / 2, tx = (p.x - lens.cx) / hw, ty = (p.y - lens.cy) / hh;
+  if (Math.abs(tx) >= 1 || Math.abs(ty) >= 1) return { point:p, inside:false };
+  return { point:{ x:lens.cx + g(tx, lens.d) * hw, y:lens.cy + g(ty, lens.d) * hh }, inside:true, tx, ty };
+}
+
+const overlay = d3.select("#lensOverlay");
+const defs = overlay.append("defs");
+defs.append("clipPath").attr("id","feClip").append("rect");
+/* fisheye layers */
+const feG = overlay.append("g").attr("class","fe").style("display","none");
+feG.append("rect").attr("class","lens-shade");
+const feGrid = feG.append("g").attr("class","lens-grid").attr("clip-path","url(#feClip)");
+const feLeaders = overlay.append("g"), feMarks = overlay.append("g").attr("clip-path","url(#feClip)");
+const feTop = overlay.append("g").style("display","none");
+feTop.append("rect").attr("class","lens-frame");
+const feCorners = feTop.append("g"), feCross = feTop.append("g");
+const feTab = feTop.append("g").attr("class","lens-tab"); feTab.append("rect").attr("rx",5); feTab.append("text");
+/* VisQuill layers (persistent so bars can animate) */
+const vqG = overlay.append("g").attr("class","vq").style("display","none");
+const vqFade = vqG.append("path").attr("class","vq-fade").attr("fill-rule","evenodd");
+const vqRing = vqG.append("g");
+const vqBg = vqRing.append("path").attr("class","vq-ring-bg");
+const vqGuides = vqRing.append("g");
+const vqBands = vqRing.append("g");
+const vqRefs = vqRing.append("g");
+const vqBars = vqRing.append("g");
+const vqLabels = vqRing.append("g");
+const vqTicks = vqRing.append("g");
+vqRing.append("circle").attr("class","vq-aperture-halo");
+const vqAperture = vqRing.append("circle").attr("class","vq-aperture");
+const vqCross = vqRing.append("g");
+[[-7,0,7,0],[0,-7,0,7]].forEach(a => vqCross.append("line").attr("x1",a[0]).attr("y1",a[1]).attr("x2",a[2]).attr("y2",a[3]).attr("stroke","#0f172a").attr("stroke-width",1.4));
+const vqHit = vqRing.append("circle").attr("fill","transparent").style("pointer-events","all").style("cursor","grab").style("touch-action","none");
+const vqBadge = vqRing.append("g").attr("class","vq-badge"); vqBadge.append("circle").attr("r",15); vqBadge.append("text").attr("text-anchor","middle").attr("dy",4);
+const vqHandle = vqRing.append("g").attr("class","vq-handle").style("pointer-events","all").style("cursor","nwse-resize").style("touch-action","none");
+vqHandle.append("circle").attr("class","k").attr("r",9); vqHandle.append("circle").attr("class","k2").attr("r",3);
+vqHandle.append("title").text("Drag to resize the lens");
+const vqPill = vqG.append("g").attr("class","vq-pill"); vqPill.append("rect").attr("rx",12).attr("height",24); vqPill.append("text").attr("text-anchor","middle").attr("dy",4);
+const exG = overlay.append("g").attr("class","ex");
+const portal = $("vqPortal"), feCanvas = $("feCanvas"), feCtx = feCanvas.getContext("2d");
+
+const lensActive = () => lensMode !== "off" && state.layer !== "heatmap" && view.ready &&
+  (lensMode === "visquill" || pointerIn || lens.pinned);
+
+function resetMarkers(){
+  state.data.forEach(d => { const m = graphicBy.get(d.name), t = truePointBy.get(d.name); if (m && t && m.geometry !== t) m.geometry = t.clone(); });
+}
+function hideFisheye(){ feG.style("display","none"); feTop.style("display","none"); feLeaders.selectAll("*").remove(); feMarks.selectAll("*").remove(); feCanvas.style.display = "none"; feItems = []; }
+function hideVisQuill(){ vqG.style("display","none"); portal.classList.remove("on"); vq.inside = []; }
+function clearLensGraphics(){ hideFisheye(); hideVisQuill(); exG.selectAll("*").remove(); }
+function screenItems(){
+  const out = [];
+  state.data.forEach(d => { const t = truePointBy.get(d.name); if (!t) return; const p = view.toScreen(t); if (p) out.push({ d, p }); });
+  return out;
+}
+function applyLenses(){
+  rafPending = false;
+  if (!lensActive()){ resetMarkers(); clearLensGraphics(); return; }
+  if (lensMode !== "fisheye"){ resetMarkers(); hideFisheye(); }
+  if (lensMode !== "visquill") hideVisQuill();
+  if (lensMode !== "excentric") exG.selectAll("*").remove();
+  if (lensMode === "fisheye") renderFisheye();
+  else if (lensMode === "visquill") renderVisQuill();
+  else if (lensMode === "excentric") renderExcentric();
+}
+function scheduleLensUpdate(){ if (!rafPending){ rafPending = true; requestAnimationFrame(applyLenses); } }
+function stagePt(ev){ const r = $("viewDiv").getBoundingClientRect(); return { x:ev.clientX - r.left, y:ev.clientY - r.top }; }
+
+/* ---------- 6a. Fisheye basemap warp ----------
+   The frame's ground extent is fetched as Web-Mercator tiles at ×(d+1) resolution, then every output
+   pixel is inverse-mapped through gInv (separable in x and y → two lookup tables, one copy per pixel). */
+const WM = 20037508.342789244;
+const tileCache = new Map();
+function getTile(id, z, x, y){
+  const key = `${id}/${z}/${y}/${x}`;
+  let t = tileCache.get(key);
+  if (!t){
+    const img = new Image(); img.crossOrigin = "anonymous";
+    t = { img, ok:false };
+    img.onload = () => { t.ok = true; if (lensMode === "fisheye") scheduleLensUpdate(); };
+    img.src = `${TILE_ROOT}${id}/MapServer/tile/${z}/${y}/${x}`;
+    tileCache.set(key, t);
+    if (tileCache.size > 700) tileCache.delete(tileCache.keys().next().value);
+  }
+  return t;
+}
+const srcCanvas = document.createElement("canvas");
+const srcCtx = srcCanvas.getContext("2d", { willReadFrequently:true });
+function warpBasemap(x0, y0, w, h){
+  const ext = view.extent, res = view.resolution;
+  if (!ext || !res || !isFinite(ext.xmin)) return false;
+  const dpr = Math.min(2, devicePixelRatio || 1), d = lens.d;
+  const resZ = z => 2 * WM / (256 * Math.pow(2, z));
+  let z = clamp(Math.ceil(Math.log2(2 * WM / (256 * res / ((d + 1) * dpr))) - 0.15), 1, 18);   // ≥ focus resolution
+  while (z > 1 && Math.max(w, h) * res / resZ(z) > 2400) z--;               // bound the source raster
+  const k = res / resZ(z), size = 256 * Math.pow(2, z);
+  const mx0 = ext.xmin + x0 * res, my0 = ext.ymax - y0 * res;
+  const px0 = (mx0 + WM) / (2 * WM) * size, py0 = (WM - my0) / (2 * WM) * size;
+  const sw = Math.max(1, Math.ceil(w * k)), sh = Math.max(1, Math.ceil(h * k));
+  if (srcCanvas.width !== sw || srcCanvas.height !== sh){ srcCanvas.width = sw; srcCanvas.height = sh; }
+  srcCtx.imageSmoothingQuality = "high";
+  srcCtx.fillStyle = css("--bg-sunken"); srcCtx.fillRect(0, 0, sw, sh);
+  const n = Math.pow(2, z);
+  const ids = [currentSpec.base].concat(currentSpec.ref ? [currentSpec.ref] : []);
+  for (const id of ids){
+    for (let ty = Math.floor(py0 / 256); ty <= Math.floor((py0 + sh) / 256); ty++){
+      if (ty < 0 || ty >= n) continue;
+      for (let tx = Math.floor(px0 / 256); tx <= Math.floor((px0 + sw) / 256); tx++){
+        const wx = ((tx % n) + n) % n, dx = tx * 256 - px0, dy = ty * 256 - py0;
+        const t = getTile(id, z, wx, ty);
+        if (t.ok) srcCtx.drawImage(t.img, dx, dy);
+        else { const p = getTile(id, z - 1, wx >> 1, ty >> 1);                  // parent tile as placeholder
+               if (p.ok) srcCtx.drawImage(p.img, (wx & 1) * 128, (ty & 1) * 128, 128, 128, dx, dy, 256, 256); }
+      }
+    }
+  }
+  let src;
+  try { src = srcCtx.getImageData(0, 0, sw, sh); } catch(e){ warpBroken = true; return false; }   // CORS-tainted → TP fallback
+  const W = Math.round(w * dpr), H = Math.round(h * dpr);
+  if (feCanvas.width !== W || feCanvas.height !== H){ feCanvas.width = W; feCanvas.height = H; }
+  feCanvas.style.width = `${w}px`; feCanvas.style.height = `${h}px`;
+  feCanvas.style.left = `${x0}px`; feCanvas.style.top = `${y0}px`;
+  // bilinear inverse mapping, separable in x and y (two lookup tables + fractional weights)
+  const out = feCtx.createImageData(W, H), od = out.data, sd = src.data;
+  const c0 = new Int32Array(W), c1 = new Int32Array(W), cf = new Float32Array(W);
+  const r0 = new Int32Array(H), r1 = new Int32Array(H), rf = new Float32Array(H);
+  for (let u = 0; u < W; u++){
+    const t = clamp(((u + .5) / dpr - w / 2) / (w / 2), -.9999, .9999);
+    const sx = clamp((w / 2 + gInv(t, d) * w / 2) * k - .5, 0, sw - 1), i0 = Math.floor(sx);
+    c0[u] = i0 * 4; c1[u] = Math.min(i0 + 1, sw - 1) * 4; cf[u] = sx - i0;
+  }
+  for (let v = 0; v < H; v++){
+    const t = clamp(((v + .5) / dpr - h / 2) / (h / 2), -.9999, .9999);
+    const sy = clamp((h / 2 + gInv(t, d) * h / 2) * k - .5, 0, sh - 1), i0 = Math.floor(sy);
+    r0[v] = i0 * sw * 4; r1[v] = Math.min(i0 + 1, sh - 1) * sw * 4; rf[v] = sy - i0;
+  }
+  for (let v = 0, o = 0; v < H; v++){
+    const a = r0[v], b = r1[v], fy = rf[v], gy = 1 - fy;
+    for (let u = 0; u < W; u++, o += 4){
+      const fx = cf[u], gx = 1 - fx, p = a + c0[u], q = a + c1[u], r = b + c0[u], z2 = b + c1[u];
+      const w00 = gx * gy, w10 = fx * gy, w01 = gx * fy, w11 = fx * fy;
+      od[o]   = sd[p]   * w00 + sd[q]   * w10 + sd[r]   * w01 + sd[z2]   * w11;
+      od[o+1] = sd[p+1] * w00 + sd[q+1] * w10 + sd[r+1] * w01 + sd[z2+1] * w11;
+      od[o+2] = sd[p+2] * w00 + sd[q+2] * w10 + sd[r+2] * w01 + sd[z2+2] * w11;
+      od[o+3] = 255;
+    }
+  }
+  feCtx.putImageData(out, 0, 0);
+  return true;
+}
+
+/* ---------- 6b. Fisheye (Task 6) ---------- */
+function renderFisheye(){
+  const { cx, cy, w, h, d } = lens, x0 = cx - w/2, y0 = cy - h/2;
+  const warpWanted = lens.feMap && !warpBroken;
+  const warped = warpWanted && warpBasemap(x0, y0, w, h);
+  feCanvas.style.display = warped ? "block" : "none";
+  const items = [];
+  screenItems().forEach(({ d:u, p }) => {
+    const marker = graphicBy.get(u.name), t = truePointBy.get(u.name), res = fisheye(p);
+    if (res.inside){
+      if (!warped){ const q = view.toMap(res.point); if (q) marker.geometry = q; }       // TP variant: move the ArcGIS marker
+      else if (marker.geometry !== t) marker.geometry = t.clone();                       // warp: marker is redrawn on top
+      items.push({ u, t:p, q:res.point, mag:Math.sqrt(gPrime(res.tx, d) * gPrime(res.ty, d)) });
+    } else if (marker.geometry !== t) marker.geometry = t.clone();
+  });
+  feItems = items;
+
+  feG.style("display", null); feTop.style("display", null);
+  defs.select("#feClip rect").attr("x",x0).attr("y",y0).attr("width",w).attr("height",h);
+  feG.select(".lens-shade").attr("x",x0).attr("y",y0).attr("width",w).attr("height",h).style("display", warped ? "none" : null);
+  feTop.select(".lens-frame").attr("x",x0).attr("y",y0).attr("width",w).attr("height",h);
+  const ticks = d3.range(-0.875, 0.876, 0.125);
+  feGrid.style("display", warped ? "none" : null);                   // the warped map itself shows the distortion
+  feGrid.selectAll("line.v").data(ticks).join("line").attr("class","v")
+    .attr("x1", t => cx + g(t,d)*w/2).attr("x2", t => cx + g(t,d)*w/2).attr("y1",y0).attr("y2",y0+h);
+  feGrid.selectAll("line.h").data(ticks).join("line").attr("class","h")
+    .attr("y1", t => cy + g(t,d)*h/2).attr("y2", t => cy + g(t,d)*h/2).attr("x1",x0).attr("x2",x0+w);
+  const k = 14;
+  feCorners.selectAll("path").data([[x0,y0,1,1],[x0+w,y0,-1,1],[x0,y0+h,1,-1],[x0+w,y0+h,-1,-1]]).join("path")
+    .attr("class","lens-corner").attr("d", ([x,y,sx,sy]) => `M${x},${y+sy*k}V${y}H${x+sx*k}`);
+  feCross.selectAll("line").data([[cx-7,cy,cx+7,cy],[cx,cy-7,cx,cy+7]]).join("line").attr("class","lens-cross")
+    .attr("x1",a=>a[0]).attr("y1",a=>a[1]).attr("x2",a=>a[2]).attr("y2",a=>a[3]);
+  const tabTxt = `FISHEYE ×${(d+1).toFixed(1)} · ${warped ? "MAP + MARKERS" : "MARKERS"}${lens.pinned ? " · PINNED" : ""}`;
+  const tw = tabTxt.length * 6.8 + 14, ty = y0 - 22 < 2 ? y0 + h + 4 : y0 - 22;
+  feTab.select("rect").attr("x",x0).attr("y",ty).attr("width",tw).attr("height",18);
+  feTab.select("text").attr("x",x0+7).attr("y",ty+12.5).text(tabTxt);
+
+  // markers-only mode: leader lines (halo + dashed core) to hollow anchors at the TRUE positions
+  const lead = warped ? [] : items;
+  feLeaders.selectAll("line.leader-halo").data(lead, i => i.u.name).join("line").attr("class","leader-halo")
+    .attr("x1",i=>i.t.x).attr("y1",i=>i.t.y).attr("x2",i=>i.q.x).attr("y2",i=>i.q.y);
+  feLeaders.selectAll("line.leader-line").data(lead, i => i.u.name).join("line").attr("class","leader-line")
+    .attr("x1",i=>i.t.x).attr("y1",i=>i.t.y).attr("x2",i=>i.q.x).attr("y2",i=>i.q.y);
+  feLeaders.selectAll("circle.true-anchor").data(lead, i => i.u.name).join("circle").attr("class","true-anchor").attr("r",3)
+    .attr("cx",i=>i.t.x).attr("cy",i=>i.t.y);
+  // map mode: markers redrawn on the warped map, slightly enlarged where the lens magnifies.
+  // No name labels: the magnified basemap already shows the place names (no redundancy).
+  const focus = state.hovered || state.selected;
+  feMarks.selectAll("circle.fe-mark").data(warped ? [...items].sort((a,b) => b.u.population - a.u.population) : [], i => i.u.name).join("circle").attr("class","fe-mark")
+    .attr("cx", i => i.q.x).attr("cy", i => i.q.y)
+    .attr("r", i => (state.layer === "bubble" ? Math.max(P.rMin, rScale(i.u.population)) : P.markerPx / 2) * clamp(1 + 0.15 * (i.mag - 1), 1, 1.6))
+    .attr("fill", i => colorOf(i.u)).attr("fill-opacity", i => focus && i.u.name !== focus ? 0.4 : 1)
+    .attr("stroke", i => i.u.name === state.selected ? css("--selection-stroke") : "#fff")
+    .attr("stroke-width", i => i.u.name === state.selected ? 3 : 1.6);
+
+
+}
+
+/* ---------- 6c. VisQuill radial lens ----------
+   Centre: a second, synchronised MapView clipped to the aperture = real ×M optical zoom.
+   Ring:   four analytic sectors computed from the units inside the aperture — radial bars with
+           curved section bands, reference arcs and radial labels, animated with d3 transitions. */
+const vqArc = d3.arc().cornerRadius(2.5);
+function renderVisQuill(){
+  if (!vq.placed){ vq.cx = view.width / 2; vq.cy = view.height / 2; vq.placed = true; }
+  vq.cx = clamp(vq.cx, 0, view.width); vq.cy = clamp(vq.cy, 0, view.height);
+  const { cx, cy, R, M } = vq, PI = Math.PI;
+
+  // 1 · optical zoom inside the aperture
+  const centre = view.toMap({ x:cx, y:cy });
+  portal.style.width = portal.style.height = `${2*R}px`;
+  portal.style.left = `${cx - R}px`; portal.style.top = `${cy - R}px`;
+  portal.classList.add("on");
+  if (centre && lensView.ready){ lensView.center = centre; lensView.scale = view.scale / M; }
+  const lat = centre?.latitude ?? 0;
+  const km = R * (view.resolution || 0) / M * Math.cos(lat * PI / 180) / 1000;
+  $("vqKm").textContent = `r = ${km >= 100 ? km.toFixed(0) : km.toFixed(1)} km`;
+
+  // 2 · units visible in the loupe: |p − c|·M ≤ R
+  const inside = screenItems().filter(({ p }) => Math.hypot(p.x - cx, p.y - cy) * M <= R)
+    .map(i => ({ ...i, lx:cx + (i.p.x - cx) * M, ly:cy + (i.p.y - cy) * M }));
+  vq.inside = inside;
+
+  // 3 · geometry
+  const band0 = R + 9, band1 = R + 27, base = R + 33, barMax = clamp(R * 0.55, 34, 58), outer = base + barMax + 6;
+  vqG.style("display", null);
+  vqRing.attr("transform", `translate(${cx},${cy})`);
+  const fr = outer + 4;
+  vqFade.attr("d", `M-5,-5H${view.width+5}V${view.height+5}H-5Z M${cx+fr},${cy} a${fr},${fr} 0 1,0 ${-2*fr},0 a${fr},${fr} 0 1,0 ${2*fr},0Z`);
+  vqBg.attr("d", d3.arc()({ innerRadius:R, outerRadius:outer, startAngle:0, endAngle:2*PI }));
+  vqGuides.selectAll("circle").data([0.5, 1]).join("circle").attr("class","vq-guide").attr("r", f => base + barMax * f);
+  vqTicks.selectAll("line").data(d3.range(0, 360, 6)).join("line").attr("class", a => `vq-tick${a % 30 ? "" : " major"}`)
+    .each(function(a){ const r = a * PI / 180, r1 = R + (a % 30 ? 4 : 7);
+      d3.select(this).attr("x1", Math.sin(r)*R).attr("y1", -Math.cos(r)*R).attr("x2", Math.sin(r)*r1).attr("y2", -Math.cos(r)*r1); });
+  vqRing.select(".vq-aperture-halo").attr("r", R); vqAperture.attr("r", R); vqHit.attr("r", R);
+  const at = (deg, r) => [Math.sin(deg * PI / 180) * r, -Math.cos(deg * PI / 180) * r];
+  vqBadge.attr("transform", `translate(${at(45, R)})`).select("text").text(`×${M % 1 ? M.toFixed(1) : M}`);
+  vqHandle.attr("transform", `translate(${at(135, R)})`);
+
+  // 4 · analytics of the lens
+  const pal = PALETTE[isDark() ? "dark" : "light"];
+  const total = d3.sum(state.data, d => d.population);
+  const sumQ = d3.sum(inside, i => i.d.population);
+  const wU = sumQ ? d3.sum(inside, i => i.d.unemployment * i.d.population) / sumQ : 0;
+  const natU = d3.sum(state.data, d => d.unemployment * d.population) / total;
+  const maxQ = d3.max(state.data, d => d.population), maxU = d3.max(state.data, d => d.unemployment);
+  const top = [...inside].sort((a,b) => b.d.population - a.d.population).slice(0, 6);
+  const byRegion = sumQ ? d3.rollups(inside, v => d3.sum(v, i => i.d.population), i => i.d.region).sort((a,b) => b[1] - a[1]).slice(0, 5) : [];
+  const unit = state.meta.unitLabel;
+  const groups = [
+    { id:"q", title:qty(), angle:0, hue:pal[0],
+      items:top.map(i => ({ key:i.d.name, entity:i.d.name, dot:colorOf(i.d), v:i.d.population, max:maxQ, name:i.d.name, txt:fmtQty(i.d.population).replace(" ","") })) },
+    { id:"u", title:"Unemployment", angle:90, hue:pal[1],
+      items:[...top].sort((a,b) => b.d.unemployment - a.d.unemployment).map(i => ({ key:i.d.name, entity:i.d.name, dot:colorOf(i.d), v:i.d.unemployment, max:maxU, name:i.d.name, txt:`${i.d.unemployment.toFixed(1)}%` })),
+      ref:{ v:d3.median(state.data, d => d.unemployment), max:maxU, tag:"median" } },
+    { id:"r", title:"Regions · share", angle:180, hue:pal[3],
+      items:byRegion.map(([r, v]) => ({ key:r, entity:null, dot:regionScale(r), v, max:sumQ, name:r, txt:`${(100 * v / sumQ).toFixed(0)}%` })) },
+    { id:"k", title:"Lens vs country", angle:270, hue:pal[7],
+      items: inside.length ? [
+        { key:"share", entity:null, v:sumQ / total, max:1, name:"Share of total", txt:`${(100 * sumQ / total).toFixed(1)}%` },
+        { key:"ul", entity:null, v:wU, max:maxU, name:"Unemp. lens", txt:`${wU.toFixed(1)}%` },
+        { key:"un", entity:null, v:natU, max:maxU, name:"Unemp. country", txt:`${natU.toFixed(1)}%` } ] : [] }
+  ];
+  const slot0 = 17 / base, bars = [], labels = [], bands = [], refs = [];
+  groups.forEach(gp => {
+    const n = gp.items.length, c = gp.angle * PI / 180;
+    const titleA = (gp.title.length * 7 + 26) / ((band0 + band1) / 2);
+    const slot = Math.min(slot0, 1.35 / Math.max(1, n));
+    const span = Math.max(n * slot, titleA, 0.5);
+    bands.push({ ...gp, a0:c - span/2, a1:c + span/2, empty:!n });
+    gp.items.forEach((it, k) => {
+      const a0 = c - n * slot / 2 + k * slot + slot * 0.14, a1 = a0 + slot * 0.72;
+      const f = clamp(it.v / it.max, 0, 1), len = Math.max(3, barMax * f);
+      const fill = d3.interpolateRgb(d3.interpolateRgb(gp.hue, "#ffffff")(0.55), gp.hue)(0.25 + 0.75 * f);
+      bars.push({ ...it, key:`${gp.id}:${it.key}`, a0, a1, len, fill });
+      labels.push({ ...it, key:`${gp.id}:${it.key}`, m:(a0 + a1) / 2, r:base + len + 6 });
+    });
+    if (gp.ref && n) refs.push({ a0:c - n * slot / 2, a1:c + n * slot / 2, r:base + barMax * gp.ref.v / gp.ref.max, tag:gp.ref.tag });
+  });
+
+  // section bands with curved titles
+  const bandSel = vqBands.selectAll("g.band").data(bands, b => b.id).join(enter => {
+    const e = enter.append("g").attr("class","band"); e.append("path").attr("class","bp"); e.append("path").attr("class","tp").attr("fill","none").attr("id", b => `vqT_${b.id}`);
+    e.append("text").attr("class","vq-band-title").attr("dy","0.35em").append("textPath").attr("href", b => `#vqT_${b.id}`).attr("startOffset","50%").attr("text-anchor","middle");
+    return e;
+  });
+  bandSel.attr("opacity", b => b.empty ? 0.45 : 1);
+  bandSel.select(".bp").attr("fill", b => b.hue).attr("d", b => d3.arc().cornerRadius(9)({ innerRadius:band0, outerRadius:band1, startAngle:b.a0, endAngle:b.a1 }));
+  bandSel.select(".tp").attr("d", b => {
+    const r = (band0 + band1) / 2, p0 = [Math.sin(b.a0)*r, -Math.cos(b.a0)*r], p1 = [Math.sin(b.a1)*r, -Math.cos(b.a1)*r];
+    const flip = b.angle > 95 && b.angle < 265;                                       // keep bottom titles upright
+    return flip ? `M${p1[0]},${p1[1]} A${r},${r} 0 0 0 ${p0[0]},${p0[1]}` : `M${p0[0]},${p0[1]} A${r},${r} 0 0 1 ${p1[0]},${p1[1]}`;
+  });
+  bandSel.select("textPath").text(b => b.title);
+
+  // radial bars (keyed + animated: they grow, shrink and slide as the lens moves)
+  const arcPath = s => vqArc({ innerRadius:base, outerRadius:base + s.len, startAngle:s.a0, endAngle:s.a1 });
+  const focus = state.hovered || state.selected;
+  vqBars.selectAll("path.vq-bar").data(bars, b => b.key).join(
+      enter => enter.append("path").attr("class","vq-bar").each(function(b){ this._s = { a0:b.a0, a1:b.a1, len:0 }; }),
+      update => update, exit => exit.remove())
+    .attr("fill", b => b.fill)
+    .attr("stroke", b => b.entity && b.entity === state.selected ? css("--selection-stroke") : b.entity && b.entity === state.hovered ? css("--accent") : "none")
+    .attr("stroke-width", 2)
+    .attr("opacity", b => focus && b.entity && b.entity !== focus ? 0.45 : 1)
+    .each(function(b){
+      const el = this, from = { ...el._s }, to = { a0:b.a0, a1:b.a1, len:b.len };
+      if (screen.reduced || (Math.abs(from.len - to.len) < .4 && Math.abs(from.a0 - to.a0) < 1e-3)){ el._s = to; d3.select(el).interrupt().attr("d", arcPath(to)); return; }
+      d3.select(el).transition().duration(240).ease(d3.easeCubicOut).attrTween("d", () => { const i = d3.interpolateObject(from, to); return t => arcPath(el._s = i(t)); });
+    })
+    .on("mouseenter", (ev, b) => { if (b.entity){ setHover(b.entity); showTooltip(ev, b.entity); } })
+    .on("mousemove", (ev, b) => { if (b.entity) showTooltip(ev, b.entity); })
+    .on("mouseleave", () => { setHover(null); hideTooltip(); })
+    .on("click", (ev, b) => { if (b.entity) selectWilaya(b.entity === state.selected ? null : b.entity, false); });
+
+  // reference arc (national median unemployment)
+  const rs = vqRefs.selectAll("g.ref").data(refs).join(e => { const g2 = e.append("g").attr("class","ref"); g2.append("path").attr("class","vq-ref"); g2.append("text").attr("class","vq-ref-tag"); return g2; });
+  rs.select("path").attr("d", r => d3.arc()({ innerRadius:r.r, outerRadius:r.r, startAngle:r.a0 - .04, endAngle:r.a1 + .04 }));
+  rs.select("text").attr("transform", r => { const m = r.a0 - .06; return `translate(${Math.sin(m)*r.r},${-Math.cos(m)*r.r}) rotate(${m*180/PI})`; })
+    .attr("text-anchor","end").attr("dy",3).text(r => r.tag);
+
+  // radial labels: entity dot + name + value, reading outward on both sides
+  const ls = vqLabels.selectAll("g.lab").data(labels, l => l.key).join(e => {
+    const g2 = e.append("g").attr("class","lab"); g2.append("circle").attr("r",3.5).attr("stroke","#fff").attr("stroke-width",1);
+    const t = g2.append("text"); t.append("tspan").attr("class","vq-lab-name"); t.append("tspan").attr("class","vq-lab-val").attr("dx",5); return g2; });
+  ls.each(function(l){
+    const left = l.m > PI, deg = l.m * 180 / PI;
+    const s2 = d3.select(this).attr("transform", `translate(${Math.sin(l.m)*l.r},${-Math.cos(l.m)*l.r}) rotate(${left ? deg + 90 : deg - 90})`)
+      .attr("opacity", focus && l.entity && l.entity !== focus ? 0.45 : 1);
+    s2.select("circle").attr("cx", left ? -4 : 4).attr("fill", l.dot || "var(--other)").style("display", l.dot ? null : "none");
+    const nm = l.name.length > 15 ? l.name.slice(0, 14) + "…" : l.name;
+    s2.select("text").attr("x", left ? -11 : 11).attr("dy", 3.5).attr("text-anchor", left ? "end" : "start");
+    s2.select(".vq-lab-name").text(nm).style("font-weight", l.entity && l.entity === state.selected ? 800 : 700);
+    s2.select(".vq-lab-val").text(l.txt);
+  });
+
+  // empty sectors get a hint
+  vqRing.selectAll("text.vq-empty").data(inside.length ? [] : [0]).join("text").attr("class","vq-empty").attr("text-anchor","middle")
+    .attr("y", -base - 8).text(`Drag the lens over a ${unit.toLowerCase()}`);
+
+  // summary pill
+  const pillTxt = inside.length
+    ? `r ${km >= 100 ? km.toFixed(0) : km.toFixed(1)} km · ×${M} · ${inside.length} ${unit.toLowerCase()}${inside.length > 1 ? "s" : ""} · ${fmtQty(sumQ)} · ${wU.toFixed(1)}% unemp.`
+    : `r ${km >= 100 ? km.toFixed(0) : km.toFixed(1)} km · ×${M} zoom · drag · scroll · resize`;
+  const pw = pillTxt.length * 6.6 + 24;
+  // pinned to the top-centre of the map so it never collides with the radial labels
+  vqPill.attr("transform", `translate(${clamp(view.width / 2, pw/2 + 6, view.width - pw/2 - 6)},22)`);
+  vqPill.select("rect").attr("x", -pw/2).attr("y", -12).attr("width", pw);
+  vqPill.select("text").text(pillTxt);
+}
+/* direct manipulation of the VisQuill lens */
+function nearestInLoupe(pt){
+  let best = null, bd = Math.max(16, P.target / 2);
+  vq.inside.forEach(i => { const dd = Math.hypot(i.lx - pt.x, i.ly - pt.y); if (dd < bd){ bd = dd; best = i.d.name; } });
+  return best;
+}
+vqHit.on("pointerdown", function(ev){
+    ev.stopPropagation(); this.setPointerCapture(ev.pointerId);
+    vq.drag = { mode:"move", sx:ev.clientX, sy:ev.clientY, cx:vq.cx, cy:vq.cy, moved:false };
+    d3.select(this).style("cursor","grabbing"); hideTooltip();
+  })
+  .on("pointermove", function(ev){
+    if (vq.drag?.mode === "move"){
+      const dx = ev.clientX - vq.drag.sx, dy = ev.clientY - vq.drag.sy;
+      if (Math.hypot(dx, dy) > 3) vq.drag.moved = true;
+      vq.cx = vq.drag.cx + dx; vq.cy = vq.drag.cy + dy; scheduleLensUpdate(); return;
+    }
+    const n = nearestInLoupe(stagePt(ev));                                   // hover the magnified markers
+    setHover(n); if (n) showTooltip(ev, n); else hideTooltip();
+  })
+  .on("pointerup", function(ev){
+    const dg = vq.drag; vq.drag = null; d3.select(this).style("cursor","grab");
+    if (dg && !dg.moved){ const n = nearestInLoupe(stagePt(ev)); selectWilaya(n && n === state.selected ? null : n, false); }
+  })
+  .on("pointerleave", () => { if (!vq.drag){ setHover(null); hideTooltip(); } })
+  .on("wheel", ev => { ev.preventDefault(); setVqM(vq.M + (ev.deltaY < 0 ? 0.5 : -0.5)); });
+vqHandle.on("pointerdown", function(ev){ ev.stopPropagation(); this.setPointerCapture(ev.pointerId); vq.drag = { mode:"resize" }; })
+  .on("pointermove", ev => { if (vq.drag?.mode !== "resize") return; const p = stagePt(ev); setVqR(Math.hypot(p.x - vq.cx, p.y - vq.cy)); })
+  .on("pointerup", () => { vq.drag = null; });
+
+/* ---------- 6d. Excentric labeling (Fekete & Plaisant 1999) ---------- */
+function renderExcentric(){
+  const { cx, cy } = lens, r = lens.exR;
+  const inside = screenItems().filter(({ p }) => Math.hypot(p.x - cx, p.y - cy) <= r);
+  exG.selectAll("*").remove();
+  exG.append("circle").attr("class","ex-circle").attr("cx",cx).attr("cy",cy).attr("r",r);
+  const MAX = 14, shown = [...inside].sort((a,b) => a.p.y - b.p.y).slice(0, MAX);
+  const left = shown.filter(i => i.p.x < cx), right = shown.filter(i => i.p.x >= cx);
+  const fs = Math.max(12, P.labelPx - 1), lh = fs + 12, gap = 26;
+  const place = (col, side) => {
+    const total = col.length * lh;
+    let y0 = Math.max(6, Math.min(view.height - total - 6, cy - total / 2));
+    col.forEach((i, k) => {
+      const ly = y0 + k * lh + lh / 2;
+      const edgeX = side > 0 ? cx + r + 6 : cx - r - 6;
+      const lx = side > 0 ? cx + r + gap : cx - r - gap;
+      const path = `M${i.p.x},${i.p.y} L${edgeX},${ly} L${lx},${ly}`;
+      exG.append("path").attr("class","ex-line-halo").attr("d", path);
+      exG.append("path").attr("class","ex-line").attr("d", path);
+      exG.append("circle").attr("class","ex-dot").attr("cx",i.p.x).attr("cy",i.p.y).attr("r",4).attr("fill",colorOf(i.d));
+      const val = fmtMetric(state.metric, i.d[state.metric]);
+      const w = (i.d.name.length * fs * 0.58) + (val.length * 6.6) + 34;
+      const bx = side > 0 ? lx : lx - w;
+      const gl = exG.append("g");
+      gl.append("rect").attr("class","lbl-bg").attr("x",bx).attr("y",ly - lh/2 + 2).attr("width",w).attr("height",lh - 4).attr("rx",(lh-4)/2)
+        .attr("stroke", i.d.name === state.selected ? css("--selection-stroke") : null).attr("stroke-width", i.d.name === state.selected ? 2 : 1);
+      gl.append("circle").attr("cx",bx + 11).attr("cy",ly).attr("r",4.5).attr("fill",colorOf(i.d));
+      gl.append("text").attr("class","lbl-name").attr("x",bx + 21).attr("y",ly + fs*0.35).attr("font-size",fs).text(i.d.name);
+      gl.append("text").attr("class","lbl-val").attr("x",bx + w - 9).attr("y",ly + 4).attr("font-size",11).attr("text-anchor","end").text(val);
+    });
+  };
+  place(right, 1); place(left, -1);
+  const txt = inside.length ? `${inside.length} in focus${inside.length > MAX ? ` · +${inside.length - MAX} more` : ""}${lens.pinned ? " · pinned" : ""}` : "no unit in focus";
+  const tw = txt.length * 6.8 + 16, ty = cy - r - 26 < 2 ? cy + r + 6 : cy - r - 26;
+  const cnt = exG.append("g").attr("class","ex-count");
+  cnt.append("rect").attr("x",cx - tw/2).attr("y",ty).attr("width",tw).attr("height",19).attr("rx",9.5);
+  cnt.append("text").attr("x",cx).attr("y",ty + 13).attr("text-anchor","middle").text(txt);
+}
+
+/* distortion profile sparkline */
+function drawProfile(){
+  const W = 74, H = 40, s = d3.select("#profileSvg"); s.selectAll("*").remove();
+  const x = d3.scaleLinear([0,1],[3,W-3]), y = d3.scaleLinear([0,1],[H-3,3]);
+  s.append("rect").attr("x",.5).attr("y",.5).attr("width",W-1).attr("height",H-1).attr("rx",6).attr("fill","var(--bg-surface)").attr("stroke","var(--border-strong)");
+  s.append("path").attr("d", d3.line()([[x(0),y(0)],[x(1),y(1)]])).attr("stroke","var(--text-muted)").attr("stroke-dasharray","2 2").attr("fill","none");
+  s.append("path").attr("d", d3.line()(d3.range(0, 1.0001, .02).map(t => [x(t), y(g(t, lens.d))]))).attr("stroke","var(--lens)").attr("stroke-width",2).attr("fill","none");
+  $("profileText").innerHTML = `focus ×${(lens.d+1).toFixed(1)}<br>edge ×${(1/(lens.d+1)).toFixed(2)}`;
+}
+
+function setLensMode(mode){
+  lensMode = mode;
+  setPressed("lensModeSeg", mode);
+  $("fisheyeParams").classList.toggle("hidden", mode !== "fisheye");
+  $("visquillParams").classList.toggle("hidden", mode !== "visquill");
+  $("excentricParams").classList.toggle("hidden", mode !== "excentric");
+  $("btnPin").disabled = mode === "visquill" || mode === "off";
+  $("lensCaption").textContent = LENS_CAPTION[mode] + (mode === "fisheye" && warpBroken ? " (Map tiles unavailable for warping here — markers-only fallback.)" : "");
+  if (mode === "fisheye") drawProfile();
+  scheduleLensUpdate();
+}
+function setFisheyeD(v){
+  lens.d = clamp(v, 0, 6); $("lensDistortion").value = lens.d; $("lensDistortionVal").textContent = lens.d.toFixed(1);
+  setPressed("fePreset", String(lens.d)); drawProfile(); scheduleLensUpdate();
+}
+function setVqM(v){ vq.M = clamp(v, 1, 8); $("vqMagSlider").value = vq.M; $("vqMagVal").textContent = `×${vq.M.toFixed(1)}`; scheduleLensUpdate(); }
+function setVqR(v){ vq.R = Math.round(clamp(v, 60, 160)); $("vqRadiusSlider").value = vq.R; $("vqRadiusVal").textContent = `${vq.R}px`; scheduleLensUpdate(); }
+function setPin(v){
+  lens.pinned = v; $("btnPin").setAttribute("aria-pressed", String(v));
+  if (v && !lens.cx){ lens.cx = view.width / 2; lens.cy = view.height / 2; }
+  scheduleLensUpdate();
+}
+
+view.on("pointer-move", e => { pointerIn = true; if (!lens.pinned){ lens.cx = e.x; lens.cy = e.y; } if (lensMode !== "visquill") scheduleLensUpdate(); });
+view.on("pointer-leave", () => { pointerIn = false; if (lensMode !== "visquill") scheduleLensUpdate(); });
+reactiveUtils.watch(() => view.extent, () => scheduleLensUpdate());          // view.watch() is deprecated
+reactiveUtils.watch(() => view.zoom, () => updateZoomChip());
+
+$("lensDistortion").addEventListener("input", e => setFisheyeD(parseFloat(e.target.value)));
+$("lensWidth").addEventListener("input", e => { lens.w = +e.target.value; $("lensWidthVal").textContent = lens.w; scheduleLensUpdate(); });
+$("lensHeight").addEventListener("input", e => { lens.h = +e.target.value; $("lensHeightVal").textContent = lens.h; scheduleLensUpdate(); });
+$("vqRadiusSlider").addEventListener("input", e => setVqR(+e.target.value));
+$("vqMagSlider").addEventListener("input", e => setVqM(parseFloat(e.target.value)));
+$("exRadiusSlider").addEventListener("input", e => { lens.exR = +e.target.value; $("exRadiusVal").textContent = `${lens.exR}px`; scheduleLensUpdate(); });
+$("btnPin").addEventListener("click", () => setPin(!lens.pinned));
+function toggleLensTune(force){
+  const open = typeof force === "boolean" ? force : $("lensTune").classList.contains("hidden");
+  $("lensTune").classList.toggle("hidden", !open); $("btnLensTune").setAttribute("aria-expanded", String(open));
+}
+$("btnLensTune").addEventListener("click", () => toggleLensTune());
+
+/* map click — exact selection through every lens */
+view.on("click", async e => {
+  try {
+    if (lensMode === "fisheye" && lensActive() && Math.abs(e.x - lens.cx) < lens.w/2 && Math.abs(e.y - lens.cy) < lens.h/2){
+      let best = null, bd = Math.max(16, P.target / 2);                       // pick the DISPLAYED (magnified) marker
+      feItems.forEach(i => { const dd = Math.hypot(i.q.x - e.x, i.q.y - e.y); if (dd < bd){ bd = dd; best = i.u.name; } });
+      if (best) return selectWilaya(best, false);
+    }
+    const hit = await view.hitTest(e, { include:[graphicsLayer] });
+    const name = hit.results.find(r => r.graphic?.attributes?.name)?.graphic.attributes.name ?? null;
+    if (name) selectWilaya(name, true);
+  } catch(err){ /* hit test interrupted */ }
+});
+
+/* =======================================================================
+   7. D3 CHARTS — shared helpers
+   ======================================================================= */
+const stage = $("chartStage"), tooltip = $("visTooltip");
+let forceSimulation = null;
+const val = d => d[state.metric];
+function frame(height){
+  stage.innerHTML = "";
+  const W = Math.max(280, stage.clientWidth - 24);
+  // real CSS px (no viewBox scaling) so perceptual sizes stay true on screen
+  const svg = d3.select(stage).append("svg").attr("width",W).attr("height",height).attr("role","img").attr("xmlns","http://www.w3.org/2000/svg");
+  return { svg, W };
+}
+function bindMark(sel, key = d => d.name){
+  sel.classed("mark", true).attr("data-w", key)
+    .on("mouseenter", (ev, d) => { const k = key(d); if (k){ setHover(k); showTooltip(ev, k); } })
+    .on("mousemove", (ev, d) => { const k = key(d); if (k) showTooltip(ev, k); })
+    .on("mouseleave", () => { setHover(null); hideTooltip(); })
+    .on("click", (ev, d) => { if (ev.defaultPrevented) return; const k = key(d); if (k) selectWilaya(k === state.selected ? null : k, true); });
+  return sel;
+}
+function hitRows(g, rows, attrs){   // invisible, generous hit targets (≥ target size on touch)
+  return bindMark(g.selectAll("rect.hit").data(rows).join("rect").attr("class","hit").attr("fill","transparent").call(attrs)).classed("mark", false);
+}
+const rankMap = m => new Map([...state.data].sort((a,b) => b[m] - a[m]).map((d,i) => [d.name, i+1]));
+function showTooltip(ev, name){
+  const d = datum(name); if (!d) return;
+  const n = state.data.length, total = d3.sum(state.data, x => x.population);
+  tooltip.innerHTML = `<div class="t-head"><i style="background:${colorOf(d)}"></i>${d.name}<small>${d.region}</small></div>
+    <div class="t-row"><span>${qty()}</span><b>${fmtQty(d.population)} · #${rankMap("population").get(name)}/${n}</b></div>
+    <div class="t-row"><span>Unemployment</span><b>${fmtPct(d.unemployment)} · #${rankMap("unemployment").get(name)}/${n}</b></div>
+    <div class="t-row"><span>Share of total</span><b>${(100 * d.population / total).toFixed(1)} %</b></div>
+    <div class="t-row"><span>Position</span><b>${d.latitude.toFixed(2)}°N ${Math.abs(d.longitude).toFixed(2)}°${d.longitude < 0 ? "W" : "E"}</b></div>`;
+  const r = tooltip.getBoundingClientRect(), pad = 14;
+  let x = ev.clientX + pad, y = ev.clientY + pad;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - pad;
+  if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - pad;
+  tooltip.style.left = `${x}px`; tooltip.style.top = `${y}px`; tooltip.classList.add("visible");
+}
+function hideTooltip(){ tooltip.classList.remove("visible"); }
+function roundedBar(x, y, w, h, r, horizontal){   // rounded data-end, square on the baseline
+  if (w <= 0 || h <= 0) return "";
+  r = Math.min(r, horizontal ? h/2 : w/2, horizontal ? w : h);
+  return horizontal
+    ? `M${x},${y}H${x+w-r}Q${x+w},${y} ${x+w},${y+r}V${y+h-r}Q${x+w},${y+h} ${x+w-r},${y+h}H${x}Z`
+    : `M${x},${y+h}V${y+r}Q${x},${y} ${x+r},${y}H${x+w-r}Q${x+w},${y} ${x+w},${y+r}V${y+h}Z`;
+}
+const tickFmt = m => m === "population" ? (v => v >= 1 ? `${+v.toFixed(1)}M` : `${Math.round(v*1000)}k`) : (v => `${v}%`);
+function setChartText(title, sub, note, badge){ $("chartTitle").textContent = title; $("chartSubtitle").textContent = sub; $("chartNote").textContent = note; $("encodingBadge").textContent = badge; }
+
+/* ---------- A. BAR CHART (Task 4) — vertical / horizontal ---------- */
+function renderBarChart(animate){
+  const n = state.data.length, horizontal = tier === "compact" || n > 12;
+  const rows = state.sort === "desc" ? [...state.data].sort((a,b) => val(b) - val(a)) : state.data;
+  const maxRow = d3.greatest(rows, val);
+  if (horizontal){
+    const rowH = Math.max(screen.touch ? 34 : 24, P.labelPx + 10);
+    const m = { top:6, right:62, bottom:44, left:Math.min(160, d3.max(rows, d => d.name.length) * P.labelPx * 0.56 + 14) };
+    const { svg, W } = frame(m.top + m.bottom + rowH * n);
+    const iw = W - m.left - m.right, ih = rowH * n, ticks = Math.max(2, Math.floor(iw / 90));
+    const g = svg.append("g").attr("transform",`translate(${m.left},${m.top})`);
+    const y = d3.scaleBand(rows.map(d => d.name), [0, ih]).padding(0.24);
+    const x = d3.scaleLinear([0, d3.max(rows, val)], [0, iw]).nice();
+    g.append("g").attr("class","grid").call(d3.axisBottom(x).ticks(ticks).tickSize(ih).tickFormat(""));
+    g.append("g").attr("class","axis nodomain small").attr("transform",`translate(0,${ih})`).call(d3.axisBottom(x).ticks(ticks).tickFormat(tickFmt(state.metric)).tickSizeOuter(0));
+    g.append("g").attr("class","axis").call(d3.axisLeft(y).tickSize(0).tickPadding(8));
+    g.append("text").attr("class","axis-label").attr("x",iw).attr("y",ih + 38).attr("text-anchor","end").text(`${metricAxis(state.metric)} →`);
+    const bh = y.bandwidth();
+    const bars = bindMark(g.selectAll("path.bar").data(rows, d => d.name).join("path").attr("class","bar").attr("fill", colorOf));
+    bars.transition().duration(animate ? dur() : 0).attrTween("d", d => { const i = d3.interpolate(animate ? 0 : x(val(d)), x(val(d))); return t => roundedBar(0, y(d.name), i(t), bh, 4, true); });
+    hitRows(g, rows, s => s.attr("x",-m.left).attr("width",W).attr("y",d => y(d.name) - y.step()*y.paddingInner()/2).attr("height",y.step()));
+    g.selectAll("text.val-label").data(rows).join("text").attr("class","val-label").attr("x", d => x(val(d)) + 6).attr("y", d => y(d.name) + bh/2 + 4).text(d => fmtMetric(state.metric, val(d)));
+  } else {
+    const H = 410, m = { top:22, right:12, bottom:88, left:58 };
+    const { svg, W } = frame(H);
+    const iw = W - m.left - m.right, ih = H - m.top - m.bottom, ticks = Math.max(3, Math.floor(ih / 60));
+    const g = svg.append("g").attr("transform",`translate(${m.left},${m.top})`);
+    const x = d3.scaleBand(rows.map(d => d.name), [0, iw]).padding(0.22);
+    const y = d3.scaleLinear([0, d3.max(rows, val)], [ih, 0]).nice();
+    g.append("g").attr("class","grid").call(d3.axisLeft(y).ticks(ticks).tickSize(-iw).tickFormat(""));
+    g.append("g").attr("class","axis nodomain small").call(d3.axisLeft(y).ticks(ticks).tickFormat(tickFmt(state.metric)).tickSize(0).tickPadding(8));
+    const xa = g.append("g").attr("class","axis").attr("transform",`translate(0,${ih})`).call(d3.axisBottom(x).tickSize(0).tickPadding(8));
+    if (x.bandwidth() < P.labelPx * 5.5) xa.selectAll("text").attr("transform","rotate(-35)").style("text-anchor","end").attr("dx","-0.4em").attr("dy","0.3em");
+    g.append("text").attr("class","axis-label").attr("transform","rotate(-90)").attr("y",-46).attr("text-anchor","end").text(`${metricAxis(state.metric)} →`);
+    const bw = x.bandwidth();
+    const bars = bindMark(g.selectAll("path.bar").data(rows, d => d.name).join("path").attr("class","bar").attr("fill", colorOf));
+    bars.transition().duration(animate ? dur() : 0).attrTween("d", d => { const i = d3.interpolate(animate ? 0 : ih - y(val(d)), ih - y(val(d))); return t => roundedBar(x(d.name), ih - i(t), bw, i(t), 4, false); });
+    hitRows(g, rows, s => s.attr("x", d => x(d.name) - x.step()*x.paddingInner()/2).attr("width", x.step()).attr("y",0).attr("height",ih));
+    g.selectAll("text.val-label").data(rows.filter(d => d === maxRow || d.name === state.selected)).join("text").attr("class","val-label").attr("text-anchor","middle")
+      .attr("x", d => x(d.name) + bw/2).attr("y", d => y(val(d)) - 6).text(d => fmtMetric(state.metric, val(d)));
+  }
+  setChartText(`${metricLabel(state.metric)} by ${state.meta.unitLabel.toLowerCase()}`,
+    horizontal ? "Horizontal bars — names stay horizontal (compact screen or > 12 units)" : "Length on a common zero baseline",
+    "Bars always start at zero: length encodes the value, a cut axis would exaggerate differences.", "Channel · length (zero baseline)");
+}
+
+/* ---------- B. SCATTER PLOT (Task 9, required) ---------- */
+function renderScatterPlot(animate){
+  const H = tier === "compact" ? 380 : 430, m = { top:24, right:26, bottom:54, left:60 };
+  const { svg, W } = frame(H);
+  const iw = W - m.left - m.right, ih = H - m.top - m.bottom;
+  const g = svg.append("g").attr("transform",`translate(${m.left},${m.top})`);
+  const [qMin, qMax] = d3.extent(state.data, d => d.population);
+  const useLog = qMax / qMin > 10;                                     // > 1 order of magnitude → log
+  const x = (useLog ? d3.scaleLog() : d3.scaleLinear()).domain([qMin / 1.25, qMax * 1.2]).range([0, iw]);
+  if (!useLog) x.nice();
+  const [uMin, uMax] = d3.extent(state.data, d => d.unemployment);
+  const y = d3.scaleLinear().domain([uMin - 1, uMax + 1]).nice().range([ih, 0]);
+  const xt = useLog ? [0.05,0.1,0.2,0.5,1,2,3,5,10,20,50].filter(v => v >= x.domain()[0] && v <= x.domain()[1]) : x.ticks(Math.max(3, Math.floor(iw / 90)));
+  g.append("g").attr("class","grid").attr("transform",`translate(0,${ih})`).call(d3.axisBottom(x).tickValues(xt).tickSize(-ih).tickFormat(""));
+  g.append("g").attr("class","grid").call(d3.axisLeft(y).ticks(5).tickSize(-iw).tickFormat(""));
+  g.append("g").attr("class","axis small").attr("transform",`translate(0,${ih})`).call(d3.axisBottom(x).tickValues(xt).tickFormat(tickFmt("population")).tickSizeOuter(0));
+  g.append("g").attr("class","axis nodomain small").call(d3.axisLeft(y).ticks(5).tickFormat(v => `${v}%`).tickSize(0).tickPadding(8));
+  g.append("text").attr("class","axis-label").attr("x",iw).attr("y",ih + 44).attr("text-anchor","end").text(`${qty()}${useLog ? " (log scale)" : ""} →`);
+  g.append("text").attr("class","axis-label").attr("transform","rotate(-90)").attr("y",-46).attr("text-anchor","end").text("Unemployment rate →");
+  const mx = d3.median(state.data, d => d.population), my = d3.median(state.data, d => d.unemployment);
+  g.append("line").attr("class","median-line").attr("x1",x(mx)).attr("x2",x(mx)).attr("y1",0).attr("y2",ih);
+  g.append("line").attr("class","median-line").attr("x1",0).attr("x2",iw).attr("y1",y(my)).attr("y2",y(my));
+  g.append("text").attr("class","median-tag").attr("x",x(mx) + 5).attr("y",ih - 6).text(`median ${fmtQty(mx)}`);
+  g.append("text").attr("class","median-tag").attr("x",iw - 4).attr("y",y(my) - 6).attr("text-anchor","end").text(`median ${my.toFixed(1)}%`);
+  const sm = qty().split(" ")[0];
+  [[`Small · high unemployment`,4,14,"start"],[`Large · high unemployment`,iw-4,14,"end"],[`Small · low unemployment`,4,ih-24,"start"],[`Large · low unemployment`,iw-4,ih-24,"end"]]
+    .forEach(([t,xx,yy,a]) => g.append("text").attr("class","quadrant-tag").attr("x",xx).attr("y",yy).attr("text-anchor",a).text(t));
+  const r = Math.max(P.rMin, 7);
+  const dots = g.selectAll("circle.dot").data(state.data, d => d.name).join("circle").attr("class","dot ring mark")
+    .attr("data-w", d => d.name).attr("cx", d => x(d.population)).attr("cy", d => y(d.unemployment)).attr("fill", colorOf).style("pointer-events","none");
+  if (animate && !screen.reduced) dots.attr("r",0).transition().duration(dur(500)).delay((d,i) => i * 22).attr("r", r); else dots.attr("r", r);
+  // Voronoi hit cells: every point gets a large target without clutter (Fitts)
+  const vor = d3.Delaunay.from(state.data, d => x(d.population), d => y(d.unemployment)).voronoi([0, 0, iw, ih]);
+  bindMark(g.append("g").selectAll("path").data(state.data).join("path").attr("d", (d,i) => vor.renderCell(i)).attr("fill","transparent")).classed("mark", false);
+  // label only the selected point and the extremes
+  const lab = new Set([d3.greatest(state.data, d => d.population), d3.least(state.data, d => d.population),
+                       d3.greatest(state.data, d => d.unemployment), d3.least(state.data, d => d.unemployment)].map(d => d.name));
+  if (state.selected) lab.add(state.selected);
+  if (state.hovered) lab.add(state.hovered);
+  g.selectAll("text.chart-label").data(state.data.filter(d => lab.has(d.name))).join("text").attr("class","chart-label")
+    .attr("x", d => x(d.population) > iw * .78 ? x(d.population) - r - 5 : x(d.population) + r + 5)
+    .attr("text-anchor", d => x(d.population) > iw * .78 ? "end" : "start").attr("y", d => y(d.unemployment) + 4)
+    .style("font-weight", d => d.name === state.selected ? 800 : 650).text(d => d.name);
+  const rho = pearson(state.data.map(d => Math.log(d.population)), state.data.map(d => d.unemployment));
+  setChartText(`${qty()} × unemployment`, `Two positions on common scales${useLog ? ` · log x (range ${(qMax/qMin).toFixed(0)}×)` : ""} · r(log ${sm.toLowerCase()}, unemp.) = ${rho.toFixed(2)}`,
+    "Median lines create four quadrants; only the selected point and the extremes are labelled. Not anchored at zero: the task is correlation, not ratios.", "Channel · 2D position (common scales)");
+}
+function pearson(a, b){ const ma = d3.mean(a), mb = d3.mean(b); let n = 0, da = 0, db = 0; a.forEach((v,i) => { n += (v-ma)*(b[i]-mb); da += (v-ma)**2; db += (b[i]-mb)**2; }); return n / Math.sqrt(da*db); }
+
+/* ---------- C. RANKED LOLLIPOP (Task 9) ---------- */
+function renderLollipopChart(animate){
+  const rows = [...state.data].sort((a,b) => val(b) - val(a)), n = rows.length;
+  const rowH = Math.max(screen.touch ? 34 : 25, P.labelPx + 11);
+  const nameW = Math.min(160, d3.max(rows, d => d.name.length) * P.labelPx * 0.56 + 10);
+  const m = { top:24, right:78, bottom:40, left:30 + nameW };
+  const { svg, W } = frame(m.top + m.bottom + rowH * n);
+  const iw = W - m.left - m.right, ih = rowH * n, ticks = Math.max(2, Math.floor(iw / 90));
+  const g = svg.append("g").attr("transform",`translate(${m.left},${m.top})`);
+  const y = d3.scaleBand(rows.map(d => d.name), [0, ih]);
+  const x = d3.scaleLinear([0, d3.max(rows, val)], [0, iw]).nice();
+  const cy = d => y(d.name) + y.bandwidth() / 2;
+  g.append("g").attr("class","grid").call(d3.axisBottom(x).ticks(ticks).tickSize(ih).tickFormat(""));
+  g.append("g").attr("class","axis nodomain small").attr("transform",`translate(0,${ih})`).call(d3.axisBottom(x).ticks(ticks).tickFormat(tickFmt(state.metric)).tickSizeOuter(0));
+  g.selectAll("line.row-guide").data(rows).join("line").attr("class","row-guide").attr("x1",0).attr("x2",iw).attr("y1",cy).attr("y2",cy);
+  g.selectAll("text.row-rank").data(rows).join("text").attr("class","row-rank").attr("x",-nameW - 8).attr("y", d => cy(d) + 4).attr("text-anchor","end").text((d,i) => String(i+1).padStart(2,"0"));
+  g.selectAll("text.row-name").data(rows).join("text").attr("class","row-name").attr("data-w", d => d.name).attr("x",-10).attr("y", d => cy(d) + P.labelPx*0.35).attr("text-anchor","end").text(d => d.name);
+  const med = d3.median(state.data, val);
+  g.append("line").attr("class","median-line").attr("x1",x(med)).attr("x2",x(med)).attr("y1",-8).attr("y2",ih);
+  g.append("text").attr("class","median-tag").attr("x",x(med)).attr("y",-12).attr("text-anchor","middle").text(`median ${fmtMetric(state.metric, med)}`);
+  const stems = g.selectAll("line.lollipop-stem").data(rows).join("line").attr("class","lollipop-stem").attr("data-w", d => d.name).attr("x1",0).attr("x2",0).attr("y1",cy).attr("y2",cy);
+  stems.transition().duration(animate ? dur(600) : 0).delay((d,i) => animate ? i*16 : 0).attr("x2", d => x(val(d)));
+  const r = Math.max(P.rMin, 6.5);
+  const dots = bindMark(g.selectAll("circle.dot").data(rows).join("circle").attr("class","dot ring").attr("cy",cy).attr("r",r).attr("fill",colorOf).attr("cx",0));
+  dots.transition().duration(animate ? dur(600) : 0).delay((d,i) => animate ? i*16 : 0).attr("cx", d => x(val(d)));
+  hitRows(g, rows, s => s.attr("x",-m.left).attr("width",W).attr("y", d => y(d.name)).attr("height", y.bandwidth()));
+  g.selectAll("text.row-value").data(rows).join("text").attr("class","row-value").attr("data-w", d => d.name).attr("x", iw + m.right - 4).attr("y", d => cy(d) + 4).attr("text-anchor","end").text(d => fmtMetric(state.metric, val(d)));
+  setChartText(`Ranking by ${metricLabel(state.metric).toLowerCase()}`, "Sorted lollipop · position on a common scale",
+    "Positions along a common scale are read far more accurately than pie angles (Cleveland & McGill). Dashed line = median.", "Channel · aligned position + rank");
+}
+
+/* ---------- D. PIE — 7 slices + Other (Task 3, constrained by Task 9) ---------- */
+let pieOtherMembers = [];
+function renderPieChart(animate){
+  stage.innerHTML = "";
+  const sorted = [...state.data].sort((a,b) => b.population - a.population);
+  const top = sorted.length > 8 ? sorted.slice(0, 7) : sorted, rest = sorted.slice(top.length);
+  pieOtherMembers = rest.map(d => d.name);
+  const total = d3.sum(state.data, d => d.population);
+  const items = top.map(d => ({ key:d.name, d, value:d.population }));
+  if (rest.length) items.push({ key:null, label:`Other (${rest.length})`, value:d3.sum(rest, d => d.population) });
+  const size = Math.min(350, Math.max(240, stage.clientWidth * 0.5)), R = size / 2 - 6;
+  const wrap = d3.select(stage).append("div").attr("class","pie-wrap");
+  const svg = wrap.append("svg").attr("width",size).attr("height",size).attr("role","img").attr("xmlns","http://www.w3.org/2000/svg");
+  const g = svg.append("g").attr("transform",`translate(${size/2},${size/2})`);
+  const pie = d3.pie().value(d => d.value).sort(null).padAngle(0.012);
+  const arc = d3.arc().innerRadius(R * 0.58).outerRadius(R).cornerRadius(3);
+  const slices = g.selectAll("path.slice").data(pie(items)).join("path").attr("class","slice")
+    .attr("fill", a => a.data.d ? colorOf(a.data.d) : css("--other")).attr("stroke","var(--bg-surface)").attr("stroke-width",2);
+  if (animate && !screen.reduced) slices.transition().duration(dur(700)).attrTween("d", a => { const i = d3.interpolate({ startAngle:a.startAngle, endAngle:a.startAngle }, a); return t => arc(i(t)); });
+  else slices.attr("d", arc);
+  bindMark(slices, a => a.data.key);
+  slices.filter(a => !a.data.key).classed("mark", false).classed("other-slice", true).style("cursor","default")
+    .on("mouseenter", null).on("click", null);
+  const sel = state.selected && datum(state.selected);
+  g.append("text").attr("class","center-small").attr("text-anchor","middle").attr("y",-16).text(sel ? sel.name : `Total ${qty().toLowerCase()}`);
+  g.append("text").attr("class","center-big").attr("text-anchor","middle").attr("y",14).text(sel ? `${(100 * sel.population / total).toFixed(1)} %` : fmtQty(total));
+  g.append("text").attr("class","center-small").attr("text-anchor","middle").attr("y",34).text(sel ? fmtQty(sel.population) : `${state.data.length} ${state.meta.unitLabel.toLowerCase()}s`);
+  const li = wrap.append("ul").attr("class","pie-legend").selectAll("li").data(items).join("li").attr("data-w", d => d.key).classed("static", d => !d.key);
+  li.append("i").style("background", d => d.d ? colorOf(d.d) : css("--other"));
+  li.append("span").text(d => d.key || d.label);
+  li.append("span").attr("class","v").text(d => fmtQty(d.value));
+  li.append("span").attr("class","p").text(d => `${(100 * d.value / total).toFixed(1)}%`);
+  li.filter(d => d.key).on("click", (e,d) => selectWilaya(d.key === state.selected ? null : d.key, true))
+    .on("mouseenter", (e,d) => setHover(d.key)).on("mouseleave", () => setHover(null));
+  setChartText(`${qty()} share`, rest.length ? "Part-to-whole · 7 largest + Other" : "Part-to-whole · all units",
+    "Angles allow only rough comparison; the list gives exact shares. Locked to the quantity: rates cannot be summed into a whole.", "Channel · angle / arc (part-to-whole)");
+}
+
+/* ---------- E. TREEMAP (part-to-whole with hierarchy) ---------- */
+function renderTreemap(){
+  const H = tier === "compact" ? 380 : 440;
+  const { svg, W } = frame(H);
+  const root = d3.hierarchy({ children: state.regions.map(r => ({ name:r, children:state.data.filter(d => d.region === r) })).filter(r => r.children.length) })
+    .sum(d => d.population || 0).sort((a,b) => b.value - a.value);
+  d3.treemap().size([W, H]).paddingTop(22).paddingInner(2).paddingOuter(3).round(true)(root);
+  svg.selectAll("text.region-head").data(root.children).join("text").attr("class","region-head").attr("x", d => d.x0 + 6).attr("y", d => d.y0 + 15)
+    .text(d => (d.x1 - d.x0) > 80 ? `${d.data.name} · ${(100 * d.value / root.value).toFixed(0)}%` : (d.x1 - d.x0) > 34 ? d.data.name.slice(0,3) : "");
+  const leaf = svg.selectAll("g.leaf").data(root.leaves()).join("g").attr("class","leaf").attr("transform", d => `translate(${d.x0},${d.y0})`);
+  bindMark(leaf.append("rect").attr("width", d => d.x1 - d.x0).attr("height", d => d.y1 - d.y0).attr("rx",4).attr("fill", d => colorOf(d.data)).datum(d => d.data));
+  leaf.each(function(d){
+    const w = d.x1 - d.x0, h = d.y1 - d.y0, ink = inkOn(colorOf(d.data)), maxCh = Math.floor((w - 12) / 7.4);
+    if (w > 54 && h > 26){
+      d3.select(this).append("text").attr("class","tile-name").attr("x",7).attr("y",17).attr("fill",ink).text(d.data.name.length > maxCh ? d.data.name.slice(0, maxCh - 1) + "…" : d.data.name);
+      if (h > 42) d3.select(this).append("text").attr("class","tile-val").attr("x",7).attr("y",33).attr("fill",ink).text(fmtQty(d.data.population));
+    }
+  });
+  setChartText(`${qty()} by region ▸ ${state.meta.unitLabel.toLowerCase()}`, "Treemap · area = quantity, containment = region",
+    "Scales to many units better than a pie and shows both hierarchy levels at once.", "Channel · area + containment");
+}
+
+/* ---------- F. BUBBLE CHART ---------- */
+function renderBubbleChart(animate){
+  const H = 430, m = { top:26, right:30, bottom:54, left:62 };
+  const { svg, W } = frame(H);
+  const iw = W - m.left - m.right, ih = H - m.top - m.bottom;
+  const g = svg.append("g").attr("transform",`translate(${m.left},${m.top})`);
+  const [uMin, uMax] = d3.extent(state.data, d => d.unemployment), [qMin, qMax] = d3.extent(state.data, d => d.population);
+  const x = d3.scaleLinear().domain([uMin - 1, uMax + 1]).nice().range([0, iw]);
+  const logY = qMax / qMin > 10;
+  const y = (logY ? d3.scaleLog().domain([qMin / 1.4, qMax * 1.4]) : d3.scaleLinear().domain([0, qMax * 1.15]).nice()).range([ih, 0]);
+  const rS = d3.scaleSqrt().domain([0, d3.max(state.data, val)]).range([0, P.rMax * 1.5]);
+  const rad = d => Math.max(P.rMin * 1.4, rS(val(d)));
+  const yt = logY ? [0.05,0.1,0.2,0.5,1,2,5,10,20,50].filter(v => v >= y.domain()[0] && v <= y.domain()[1]) : y.ticks(5);
+  g.append("g").attr("class","grid").attr("transform",`translate(0,${ih})`).call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(iw/90))).tickSize(-ih).tickFormat(""));
+  g.append("g").attr("class","grid").call(d3.axisLeft(y).tickValues(yt).tickSize(-iw).tickFormat(""));
+  g.append("g").attr("class","axis small").attr("transform",`translate(0,${ih})`).call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(iw/90))).tickFormat(v => `${v}%`).tickSizeOuter(0));
+  g.append("g").attr("class","axis nodomain small").call(d3.axisLeft(y).tickValues(yt).tickFormat(tickFmt("population")).tickSize(0).tickPadding(8));
+  g.append("text").attr("class","axis-label").attr("x",iw).attr("y",ih + 44).attr("text-anchor","end").text("Unemployment rate →");
+  g.append("text").attr("class","axis-label").attr("transform","rotate(-90)").attr("y",-48).attr("text-anchor","end").text(`${qty()}${logY ? " (log)" : ""} →`);
+  const data = [...state.data].sort((a,b) => val(b) - val(a));
+  const bubbles = bindMark(g.selectAll("circle.bubble").data(data, d => d.name).join("circle").attr("class","bubble ring")
+    .attr("cx", d => x(d.unemployment)).attr("cy", d => y(d.population)).attr("fill", colorOf).attr("fill-opacity",.85));
+  if (animate && !screen.reduced) bubbles.attr("r",0).transition().duration(dur()).attr("r", rad); else bubbles.attr("r", rad);
+  const labelled = new Set(data.slice(0, 4).map(d => d.name)); if (state.selected) labelled.add(state.selected);
+  g.selectAll("text.chart-label").data(data.filter(d => labelled.has(d.name))).join("text").attr("class","chart-label")
+    .attr("x", d => x(d.unemployment)).attr("y", d => y(d.population) - rad(d) - 5).attr("text-anchor","middle").text(d => d.name);
+  setChartText(`Bubble chart · area = ${metricLabel(state.metric).toLowerCase()}`, `X: unemployment · Y: ${qty().toLowerCase()} · area (√ scale): selected indicator`,
+    "Area is only for rough reading; precise reading stays on the two positions.", "Channel · position + area (√)");
+}
+
+/* ---------- G. PROXIMITY FORCE GRAPH ---------- */
+function haversine(a, b){
+  const toR = x => x * Math.PI / 180, R = 6371;
+  const h = Math.sin(toR(b.latitude - a.latitude)/2)**2 + Math.cos(toR(a.latitude)) * Math.cos(toR(b.latitude)) * Math.sin(toR(b.longitude - a.longitude)/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+let linkSel = d3.select(null);
+function renderForceGraph(){
+  if (forceSimulation) forceSimulation.stop();
+  const H = 440, { svg, W } = frame(H);
+  const nodes = state.data.map(d => ({ ...d }));
+  const n = nodes.length, dist = (i, j) => haversine(nodes[i], nodes[j]);
+  const nn = nodes.map((_, i) => d3.min(nodes.map((__, j) => i === j ? Infinity : dist(i, j))));
+  const threshold = d3.median(nn) * 1.8;                              // data-driven, works for any country
+  const linkSet = new Set(), links = [];
+  const add = (i, j) => { const k = i < j ? `${i}-${j}` : `${j}-${i}`; if (!linkSet.has(k)){ linkSet.add(k); links.push({ source:nodes[i].name, target:nodes[j].name, km:dist(i, j) }); } };
+  for (let i = 0; i < n; i++){
+    let best = -1, bd = Infinity;
+    for (let j = 0; j < n; j++){ if (i === j) continue; const dd = dist(i, j); if (dd < threshold) add(i, j); if (dd < bd){ bd = dd; best = j; } }
+    add(i, best);                                                      // nearest neighbour keeps isolated units attached
+  }
+  const rS = d3.scaleSqrt().domain([0, d3.max(state.data, val)]).range([0, P.rMax * 1.3]);
+  const rad = d => Math.max(P.rMin * 1.6, rS(val(d)));
+  linkSel = svg.append("g").selectAll("line").data(links).join("line").attr("class","force-link").attr("stroke-width",1.6);
+  const node = bindMark(svg.append("g").selectAll("circle").data(nodes).join("circle").attr("class","force-node ring").attr("r", rad).attr("fill", colorOf));
+  const label = svg.append("g").selectAll("text").data(nodes).join("text").attr("class","chart-label").style("font-size","12px").attr("text-anchor","middle").text(d => d.name);
+  forceSimulation = d3.forceSimulation(nodes)
+    .force("link", d3.forceLink(links).id(d => d.name).distance(l => 40 + Math.min(90, l.km / threshold * 60)))
+    .force("charge", d3.forceManyBody().strength(-240))
+    .force("center", d3.forceCenter(W/2, H/2))
+    .force("collide", d3.forceCollide().radius(d => rad(d) + 12))
+    .on("tick", () => {
+      node.attr("cx", d => d.x = Math.max(30, Math.min(W - 30, d.x))).attr("cy", d => d.y = Math.max(30, Math.min(H - 20, d.y)));
+      linkSel.attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+      label.attr("x", d => d.x).attr("y", d => d.y - rad(d) - 5);
+    });
+  if (screen.reduced){ for (let i = 0; i < 200; i++) forceSimulation.tick(); forceSimulation.stop(); forceSimulation.on("tick")(); }
+  node.call(d3.drag()
+    .on("start", (e, d) => { if (!e.active) forceSimulation.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+    .on("drag", (e, d) => { d.fx = e.x; d.fy = e.y; })
+    .on("end", (e, d) => { if (!e.active) forceSimulation.alphaTarget(0); d.fx = null; d.fy = null; }));
+  setChartText("Proximity network", `Links: great-circle distance < ${Math.round(threshold)} km (+ nearest neighbour) · node area = ${metricLabel(state.metric).toLowerCase()}`,
+    "Drag nodes to explore; hovering a unit highlights its geographic neighbours.", "Channel · connection + area");
+}
+
+/* =======================================================================
+   8. ORCHESTRATION + LINKED SELECTION (Task 5)
+   ======================================================================= */
+const RENDER = { bar:renderBarChart, scatter:renderScatterPlot, lollipop:renderLollipopChart, pie:renderPieChart, treemap:renderTreemap, bubble:renderBubbleChart, force:renderForceGraph };
+function updateChart(animate = true){
+  hideTooltip();
+  if (state.chart !== "force" && forceSimulation){ forceSimulation.stop(); forceSimulation = null; }
+  const partWhole = state.chart === "pie" || state.chart === "treemap", fixedXY = state.chart === "scatter";
+  d3.selectAll("#metricSeg button").property("disabled", partWhole || fixedXY);
+  if (partWhole && state.metric !== "population"){ state.metric = "population"; setPressed("metricSeg","population"); syncColorBy(); updateMapMode(); updateSelectionText(); }
+  $("sortGroup").style.display = state.chart === "bar" ? "inline-flex" : "none";
+  d3.selectAll("#chartTabs button").attr("aria-selected", function(){ return String(this.dataset.v === state.chart); });
+  RENDER[state.chart](animate);
+  applyChartStates();
+}
+function applyChartStates(){
+  const s = state.selected, h = state.hovered, focus = h || s;
+  d3.select(stage).selectAll("[data-w]").each(function(){
+    const k = this.getAttribute("data-w"); if (!k || this.classList.contains("hit")) return;
+    d3.select(this).classed("selected", k === s).classed("hovered", k === h && k !== s).classed("dimmed", !!focus && k !== s && k !== h);
+  });
+  // "Other" pie slice: highlighted when the focus is one of its members
+  const inOther = focus && pieOtherMembers.includes(focus);
+  d3.select(stage).selectAll(".other-slice").classed("mark", true).classed("selected", !!(s && pieOtherMembers.includes(s))).classed("dimmed", !!focus && !inOther).style("cursor","default");
+  // force graph: highlight the focus' links, fade the others
+  linkSel.classed("highlighted", d => !!focus && (d.source.name === focus || d.target.name === focus))
+         .classed("faded", d => !!focus && d.source.name !== focus && d.target.name !== focus);
+}
+
+function selectWilaya(name, shouldZoom = true){
+  state.selected = name;
+  refreshMarkers();
+  // views with selection-dependent labels redraw without animation; the others just restyle
+  if (["scatter","pie","bar","bubble"].includes(state.chart)) updateChart(false); else applyChartStates();
+  updateSelectionText(); updateKpiCards(); scheduleLensUpdate();
+  if (shouldZoom && name) zoomToWilayaAdaptive(datum(name));
+}
+function setHover(name){
+  if (state.hovered === name) return;
+  state.hovered = name;
+  refreshMarkers();
+  if (state.chart === "scatter") updateChart(false); else applyChartStates();
+  scheduleLensUpdate();
+}
+function updateSelectionText(){
+  const d = state.selected && datum(state.selected), unit = state.meta.unitLabel.toLowerCase();
+  const html = d
+    ? `<span class="dot" style="background:${colorOf(d)}"></span>Selected ${unit}: <strong>${d.name}</strong> · ${d.region} · ${qty()} <strong>${fmtQty(d.population)}</strong> · Unemployment <strong>${fmtPct(d.unemployment)}</strong>`
+    : `Selected ${unit}: <strong>none</strong> · click a marker or any chart mark`;
+  $("mapSelectionInfo").innerHTML = html; $("chartSelectionInfo").innerHTML = html;
+}
+function updateKpiCards(){
+  const D = state.data, total = d3.sum(D, d => d.population);
+  const big = d3.greatest(D, d => d.population), small = d3.least(D, d => d.population);
+  const hiU = d3.greatest(D, d => d.unemployment), loU = d3.least(D, d => d.unemployment);
+  $("kpiCount").textContent = `${D.length} ${state.meta.unitLabel.toLowerCase()}s`;
+  $("kpiHueRule").textContent = D.length > 10 ? "> 10 units → region hue / 9 hues + Other" : "≤ 10 units → one hue per unit";
+  $("kpiQtyLabel").textContent = `Total ${qty().toLowerCase()}`;
+  $("kpiQtyVal").textContent = fmtQty(total);
+  $("kpiQtySub").textContent = `${big.name} ${(100 * big.population / total).toFixed(0)}% · range ${(big.population / small.population).toFixed(0)}× (${small.name})`;
+  $("kpiUnempVal").textContent = fmtPct(d3.median(D, d => d.unemployment));
+  $("kpiUnempSub").textContent = `${loU.name} ${loU.unemployment}% → ${hiU.name} ${hiU.unemployment}%`;
+  const sel = state.selected && datum(state.selected);
+  $("kpiSelectedName").textContent = sel ? sel.name : "None";
+  $("kpiSelectedSub").textContent = sel ? `${fmtQty(sel.population)} · ${fmtPct(sel.unemployment)} · #${rankMap("population").get(sel.name)} by ${qty().toLowerCase()}` : "Click any map marker or chart mark";
+}
+function renderAll(animate = false){
+  measureScreenAndPreferences(); rebuildColorScales(); updateKpiCards(); updateMapMode(); updateChart(animate); updateSelectionText(); drawProfile();
+}
+
+/* =======================================================================
+   9. DATASETS + KAGGLE CSV LOADER (Task 10)
+   ======================================================================= */
+function loadDataset(key){
+  state.key = key; state.meta = DATASETS[key];
+  state.data = state.meta.records.map(r => ({ ...r, name: r[state.meta.key] ?? r.name }));   // wilaya / state → name
+  state.regions = [...new Set(state.data.map(d => d.region))];
+  state.selected = null; state.hovered = null;
+  syncColorBy();
+  $("datasetSelect").value = key;
+  $("datasetCitation").textContent = `${state.meta.title} — ${state.meta.citation}`;
+  $("sourceFooter").textContent = state.meta.citation;
+  $("metricQtyBtn").textContent = qty();
+  rebuildColorScales(); rebuildMapLayers(); renderAll(true); applyZoomLimits();
+}
+
+const pick = (row, keys) => { for (const k of keys){ const v = row[k]; if (v !== undefined && String(v).trim() !== "") return String(v).trim(); } return undefined; };
+$("btnLoadCsv").addEventListener("click", () => $("csvFileInput").click());
+$("csvFileInput").addEventListener("change", e => {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    // Kaggle headers often carry leading spaces (" Estimated Unemployment Rate (%)") → trim them
+    const rows = d3.csvParse(ev.target.result, r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.trim(), v])));
+    const norm = rows.map(r => ({
+      name: pick(r, ["wilaya","Wilaya","State","state","Region","region","Country","country","name","Name"]),
+      region: pick(r, ["Region.1","Zone","zone","area","Area"]) || "All",
+      longitude: +pick(r, ["longitude","Longitude","lon","lng","Lon"]),
+      latitude: +pick(r, ["latitude","Latitude","lat","Lat"]),
+      population: +pick(r, ["population","Population","Estimated Employed","employed","count","quantity"]),
+      unemployment: +pick(r, ["unemployment","Unemployment","Estimated Unemployment Rate (%)","rate","Rate"])
+    })).filter(d => d.name && [d.longitude, d.latitude, d.population, d.unemployment].every(Number.isFinite));
+    // one row per unit: average repeated (monthly) rows with d3.rollup — as asked for the India dataset
+    const agg = Array.from(d3.rollup(norm, v => ({
+      name:v[0].name, region:v[0].region, longitude:d3.mean(v, d => d.longitude), latitude:d3.mean(v, d => d.latitude),
+      population:d3.mean(v, d => d.population), unemployment:+d3.mean(v, d => d.unemployment).toFixed(2)
+    }), d => d.name).values()).sort((a,b) => b.population - a.population).slice(0, 30);
+    if (agg.length < 3){ alert("The CSV needs at least 3 valid units with: name (wilaya/State/Region), longitude, latitude, a quantity (population / Estimated Employed) and a rate (unemployment)."); return; }
+    if (d3.max(agg, d => d.population) > 1000) agg.forEach(d => d.population = +(d.population / 1e6).toFixed(3));   // raw counts → millions
+    DATASETS.custom = {
+      title:`Custom CSV · ${file.name} · ${agg.length} units`, unitLabel:"Unit", qtyName:"Quantity", key:"name",
+      citation:`Source: uploaded file '${file.name}' — ${rows.length} rows parsed with d3.csvParse, ${agg.length} units after d3.rollup averaging.`,
+      bounds:null, records:agg
+    };
+    if (![...$("datasetSelect").options].some(o => o.value === "custom")){
+      const o = document.createElement("option"); o.value = "custom"; $("datasetSelect").appendChild(o);
+    }
+    $("datasetSelect").querySelector('option[value="custom"]').textContent = `Custom CSV · ${agg.length} units`;
+    loadDataset("custom");
+    e.target.value = "";
+  };
+  reader.readAsText(file);
+});
+
+/* =======================================================================
+   10. EXPORT ACTIVE CHART AS 2× PNG (computed styles inlined)
+   ======================================================================= */
+$("btnExportChart").addEventListener("click", () => {
+  const svgEl = stage.querySelector("svg"); if (!svgEl) return;
+  const clone = svgEl.cloneNode(true);
+  const src = svgEl.querySelectorAll("*"), dst = clone.querySelectorAll("*");
+  const props = ["fill","fill-opacity","stroke","stroke-width","stroke-dasharray","stroke-opacity","opacity","font-family","font-size","font-weight","paint-order","display"];
+  src.forEach((el, i) => { const cs = getComputedStyle(el); dst[i].setAttribute("style", props.map(p => `${p}:${cs.getPropertyValue(p)}`).join(";")); });
+  clone.setAttribute("xmlns","http://www.w3.org/2000/svg");
+  const w = +svgEl.getAttribute("width"), h = +svgEl.getAttribute("height");
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type:"image/svg+xml;charset=utf-8" }));
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas"); c.width = w * 2; c.height = h * 2;
+    const ctx = c.getContext("2d"); ctx.fillStyle = css("--bg-surface"); ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    const a = document.createElement("a"); a.download = `GeoVis_${state.key}_${state.chart}.png`; a.href = c.toDataURL("image/png"); a.click();
+  };
+  img.src = url;
+});
+
+/* =======================================================================
+   11. DRAWERS, CONTROLS, KEYBOARD
+   ======================================================================= */
+let kpiLocked = false;
+function toggleControlsDrawer(force){
+  const open = typeof force === "boolean" ? force : !$("controlsDrawer").classList.contains("open");
+  $("controlsDrawer").classList.toggle("open", open); $("btnToggleControls").setAttribute("aria-expanded", String(open));
+}
+function toggleKpiDrawer(force){
+  if (kpiLocked) return;
+  const open = typeof force === "boolean" ? force : !$("kpiDrawer").classList.contains("open");
+  $("kpiDrawer").classList.toggle("open", open); $("btnToggleKpi").setAttribute("aria-expanded", String(open));
+}
+function toggleKpiLock(){
+  kpiLocked = !kpiLocked;
+  $("btnLockKpi").classList.toggle("locked", kpiLocked); $("btnToggleKpi").disabled = kpiLocked;
+  $("lockKpiIcon").textContent = kpiLocked ? "🔒" : "🔓"; $("lockKpiText").textContent = kpiLocked ? "Locked" : "Unlocked";
+}
+$("btnToggleControls").addEventListener("click", () => toggleControlsDrawer());
+$("btnToggleKpi").addEventListener("click", () => toggleKpiDrawer());
+$("btnLockKpi").addEventListener("click", toggleKpiLock);
+
+function setPressed(id, v){ d3.selectAll(`#${id} button`).attr("aria-pressed", function(){ return String(this.dataset.v === v); }); }
+function segment(id, fn){ d3.selectAll(`#${id} button`).on("click", function(){ if (this.disabled) return; setPressed(id, this.dataset.v); fn(this.dataset.v); }); }
+segment("themeSeg", v => { state.theme = v; lastBasemap = null; renderAll(false); });
+segment("lensModeSeg", v => setLensMode(v));
+segment("fePreset", v => setFisheyeD(parseFloat(v)));
+segment("feModeSeg", v => { lens.feMap = v === "map"; scheduleLensUpdate(); });
+segment("metricSeg", v => { state.metric = v; syncColorBy(); updateMapMode(); updateChart(true); updateSelectionText(); });
+segment("sortSeg", v => { state.sort = v; updateChart(true); });
+d3.selectAll("#chartTabs button").on("click", function(){ state.chart = this.dataset.v; updateChart(true); });
+d3.selectAll("#methodTabs button").on("click", function(){
+  const v = this.dataset.v;
+  d3.selectAll("#methodTabs button").attr("aria-selected", function(){ return String(this.dataset.v === v); });
+  d3.selectAll(".method-body [data-pane]").classed("hidden", function(){ return this.dataset.pane !== v; });
+});
+$("datasetSelect").addEventListener("change", e => loadDataset(e.target.value));
+$("mapLayerSelect").addEventListener("change", e => { state.layer = e.target.value; updateMapMode(); });
+$("basemapSelect").addEventListener("change", e => { state.basemap = e.target.value; updateMapMode(); });
+$("btnResetMap").addEventListener("click", () => applyZoomLimits());
+$("btnClearSelection").addEventListener("click", () => selectWilaya(null, false));
+
+window.addEventListener("keydown", e => {
+  const tag = document.activeElement?.tagName;
+  if ((tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") && e.key !== "Escape") return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "c") toggleControlsDrawer();
+  else if (k === "k") toggleKpiDrawer();
+  else if (k === "f") setLensMode(lensMode === "fisheye" ? "off" : "fisheye");
+  else if (k === "l") setLensMode(lensMode === "visquill" ? "off" : "visquill");
+  else if (k === "e") setLensMode(lensMode === "excentric" ? "off" : "excentric");
+  else if (k === "p") setPin(!lens.pinned);
+  else if (k === "t") toggleLensTune();
+  else if (e.key === "[" || e.key === "]"){
+    const s = e.key === "]" ? 0.5 : -0.5;
+    if (lensMode === "fisheye") setFisheyeD(lens.d + s); else if (lensMode === "visquill") setVqM(vq.M + s);
+  }
+  else if (e.key === "Escape") selectWilaya(null, false);
+  else if (e.key === "ArrowRight" || e.key === "ArrowLeft"){
+    const order = [...state.data].sort((a,b) => val(b) - val(a));
+    const i = order.findIndex(d => d.name === state.selected), step = e.key === "ArrowRight" ? 1 : -1;
+    selectWilaya(order[i === -1 ? 0 : (i + step + order.length) % order.length].name, true);
+    e.preventDefault();
+  }
+});
+
+// OS preference changes (dark mode, reduced motion, pointer type)
+const onPref = () => { lastBasemap = null; renderAll(false); };
+mqDark.addEventListener("change", () => { if (state.theme === "auto") onPref(); });
+mqReduced.addEventListener("change", onPref);
+mqCoarse.addEventListener("change", onPref);
+
+// Debounced resize. Window change → re-measure + refit zoom limits; chart-width change only → redraw the chart.
+// (Observing <body> alone would refit the map every time a drawer opens.)
+let lastWin = `${innerWidth}x${innerHeight}`, lastStageW = 0, resizeTimer = null;
+new ResizeObserver(() => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const win = `${innerWidth}x${innerHeight}`;
+    if (win !== lastWin){ lastWin = win; renderAll(false); applyZoomLimits(); }
+    else if (Math.abs(stage.clientWidth - lastStageW) > 2) updateChart(false);
+    lastStageW = stage.clientWidth;
+  }, 150);
+}).observe(document.body);
+
+/* =======================================================================
+   12. BOOT
+   ======================================================================= */
+setLensMode("visquill");
+loadDataset("algeria");
+lastStageW = stage.clientWidth;
+view.when(() => { lens.cx = view.width / 2; lens.cy = view.height / 2; vq.placed = false; applyZoomLimits(); });
+</script>
+</body>
+</html>
