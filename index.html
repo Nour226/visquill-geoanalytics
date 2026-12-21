@@ -370,10 +370,10 @@ body.tier-compact .method{margin:0 12px 14px}
       <div class="control-field">
         <label for="basemapSelect">Basemap</label>
         <select id="basemapSelect">
-          <option value="streets" selected>Streets</option>
+          <option value="streets">Streets</option>
           <option value="canvas">Canvas (light / dark auto)</option>
           <option value="topo">Topographic</option>
-          <option value="satellite">Satellite imagery</option>
+          <option value="satellite" selected>Satellite imagery</option>
         </select>
       </div>
       <div class="control-field" style="flex:0 0 auto;min-width:0">
@@ -699,7 +699,7 @@ const DATASETS = {
 const state = {
   key:"algeria", meta:null, data:[], regions:[],
   metric:"unemployment", chart:"bar", sort:"desc",
-  layer:"points", basemap:"streets", colorBy:"region", theme:"auto",
+  layer:"points", basemap:"satellite", colorBy:"region", theme:"auto",
   selected:null, hovered:null
 };
 const nameIndex = () => new Map(state.data.map(d => [d.name, d]));
@@ -828,7 +828,7 @@ function makeBasemap(spec){
   return new Basemap({ baseLayers:[new TileLayer({ url:TILE_ROOT + spec.base + "/MapServer" })],
                        referenceLayers: spec.ref ? [new TileLayer({ url:TILE_ROOT + spec.ref + "/MapServer" })] : [] });
 }
-let currentSpec = basemapSpec("streets");
+let currentSpec = basemapSpec("satellite");
 const map = new EsriMap({ basemap:makeBasemap(currentSpec), layers:[graphicsLayer] });
 const view = new MapView({ container:"viewDiv", map, center:[3.2, 29.5], zoom:4, popupEnabled:false });
 
